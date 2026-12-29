@@ -11,3 +11,7 @@ test('languages have the same keys', async () => {
   const { LANGS, dict } = await import('../src/i18n.js');
   for (const l of LANGS) assert.deepEqual(Object.keys(dict(l)).sort(), Object.keys(dict('en')).sort());
 });
+test('the version shown in Settings is the real one', () => {
+  const app = readFileSync(new URL('src/app.js', root), 'utf8'), { version } = JSON.parse(readFileSync(new URL('package.json', root)));
+  assert.ok(app.includes(`VERSION = '${version}'`));
+});

@@ -4,9 +4,9 @@ const rays = (cx, cy, r1, r2, n = 8) => Array.from({ length: n }, (_, i) => {
   return `M${(cx + c * r1).toFixed(2)} ${(cy + s * r1).toFixed(2)}L${(cx + c * r2).toFixed(2)} ${(cy + s * r2).toFixed(2)}`;
 }).join('');
 const Y = '#ffd53d', B = '#5ac8fa';
-const cloud = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" fill="#fff" d="M7.2 19.5A5.7 5.7 0 0 1 6.6 8.2 8.2 8.2 0 0 1 22 7.1a6.3 6.3 0 0 1 1.1 12.4z"/>`;
+const cloud = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" class="wc" d="M7.2 19.5A5.7 5.7 0 0 1 6.6 8.2 8.2 8.2 0 0 1 22 7.1a6.3 6.3 0 0 1 1.1 12.4z"/>`;
 const sun = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${Y}"/><path d="${rays(x, y, r * 1.45, r * 1.95)}" stroke="${Y}" stroke-width="${r * .34}" stroke-linecap="round"/>`;
-const moon = (x, y, k, f = '#fff') => `<path transform="translate(${x} ${y}) scale(${k})" fill="${f}" d="M9.4.6A9.6 9.6 0 1 0 19.4 13 8 8 0 0 1 9.4.6z"/>`;
+const moon = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" class="wm" d="M9.4.6A9.6 9.6 0 1 0 19.4 13 8 8 0 0 1 9.4.6z"/>`;
 const drops = (pts, len, w = 1.6) => `<path stroke="${B}" stroke-width="${w}" stroke-linecap="round" d="${pts.map(([x, y]) => `M${x} ${y}l${-len * .45} ${len}`).join('')}"/>`;
 const W = {
   sun: sun(16, 16, 5.6),
@@ -16,7 +16,7 @@ const W = {
   lr: cloud(1.8, 1.5, 1) + drops([[10, 24], [16, 24], [22, 24], [13, 28], [19, 28]], 1.6, 1.8),
   hr: cloud(1.8, 0, 1) + drops([[9.5, 22.5], [14, 22.5], [18.5, 22.5], [23, 22.5]], 7, 1.7),
   cloud: cloud(1.2, 3.5, 1),
-  snow: cloud(1.8, 1, 1) + `<path stroke="#fff" stroke-width="2.6" stroke-linecap="round" d="M9 24.5h.01M15.5 24.5h.01M22 24.5h.01M12.2 28.8h.01M18.8 28.8h.01"/>`,
+  snow: cloud(1.8, 1, 1) + `<path class="ws" stroke-width="2.6" stroke-linecap="round" d="M9 24.5h.01M15.5 24.5h.01M22 24.5h.01M12.2 28.8h.01M18.8 28.8h.01"/>`,
   th: cloud(1.8, 1, 1) + `<path fill="${Y}" d="M17.4 18.5l-5.2 6.6h3.5l-1.6 5.6 5.7-7.2h-3.6z"/>`,
   scr: sun(22, 8.5, 3.9) + cloud(0.5, 3, .92) + drops([[8.5, 24], [14, 24], [19.5, 24]], 4.2, 1.7),
 };
@@ -40,6 +40,7 @@ export const ui = {
   drop: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5S5.5 10 5.5 15a6.5 6.5 0 0 0 13 0c0-5-6.5-12.5-6.5-12.5z"/></svg>',
   hum: L('<path d="M3 7c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 12.5c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>'),
   refresh: L('<path d="M20 11a8 8 0 10-2.3 6.3M20 4v7h-7"/>'),
+  update: L('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v9M8.2 13l3.8 3.8 3.8-3.8"/>'),
   globe: L('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>'),
   cloudr: L('<path d="M7 15a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5 1A3.6 3.6 0 0 1 17 15zM8 18l-1 2M12 18l-1 2M16 18l-1 2"/>'),
   timer: L('<circle cx="12" cy="13" r="8"/><path d="M12 9v4.5l2.5 1.5M10 2.5h4"/>'),

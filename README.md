@@ -4,7 +4,7 @@ An installable weather app concept: live forecasts for famous cities, and an ani
 
 - `npm run serve`: http://localhost:8080
 - `npm test`: tests, no dependencies
-- Bump `CACHE_VERSION` in `sw.js` on every deploy.
+- On every deploy, bump `CACHE_VERSION` in `sw.js` and the version in `package.json` and `src/app.js`. Installed copies then offer the update in Settings.
 
 Install on an iPhone: open the page in Safari → Share → Add to Home Screen.
 

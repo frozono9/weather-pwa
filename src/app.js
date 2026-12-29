@@ -10,7 +10,7 @@ import { createMap } from './map.js';
 import { dict, clock, LANGS } from './i18n.js';
 
 const $ = s => document.querySelector(s);
-const ID = 'weather-pwa';
+const ID = 'weather-pwa', VERSION = '1.5.0';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(`${ID}:${k}`)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(`${ID}:${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
 
@@ -351,7 +351,7 @@ function openMap() {
   map.open(pages.map(p => { const r = outside(p); return { id: p.c.id, lat: p.c.lat, lon: p.c.lon, name: r.name, temp: r.temp, lo: r.days[0].lo, hi: r.days[0].hi }; }), ids[page], t);
   show('map');
 }
-function show(name) { open = name; sheet.close(); for (const s of ['list', 'settings', 'map']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list')); if (name) behind('#000'); requestDraw(); beat(); }
+function show(name) { open = name; sheet.close(); for (const s of ['list', 'settings', 'map']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list')); if (name) behind({ list: 'var(--listbg)', settings: 'var(--page)', map: '#789' }[name]); requestDraw(); beat(); }
 function restart() { trick.reset(); seen.clear(); enteredAt = forcedAt = 0; if (fresh) useLive(fresh); renderAll(); pages.forEach(p => { p.view = 'cond'; p.scroll.scrollTop = 0; render(p); }); goTo(0); }
 
 let forcedAt = 0;
@@ -370,7 +370,7 @@ const outside = p => (trick.phase === 'forced' && !seen.has(p.c.id) ? report(p.c
 const cityCard = (id, r, mine) => `<button class="card-city" data-id="${id}"><canvas width="720" height="212"></canvas><span class="n">${r.name}</span><span class="s">${mine ? t.mine : clock(cfg.lang, r.minutes, true)}</span><span class="d">${r.cond}</span><span class="t">${r.temp}<i>°</i></span><span class="r">${t.hi}:${r.days[0].hi}°&nbsp; ${t.lo}:${r.days[0].lo}°</span></button>`;
 function openList() {
   const locked = trick.lockedCity, tone = pages[0].r.params.slice(3, 6).map(v => Math.round(v * 255 * .5)).join(' ');
-  $('#list').style.background = `rgb(${tone})`;
+  document.documentElement.style.setProperty('--tone', tone);
   $('#list').innerHTML = `<div class="scroll"><div class="top"><div class="big-title">${t.weather}</div><button id="b-more" class="glass" aria-label="More">${ui.dots}</button></div>
     <div class="cards">${trick.order(ids).map(id => cityCard(id, outside(pages[ids.indexOf(id)]), id === ids[0])).join('')}</div><div class="found"></div></div>
     <label class="find glass">${ui.search}<input type="search" placeholder="${t.search}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="cancel" aria-label="Close">${ui.close}</button></label>`;
@@ -382,11 +382,11 @@ function openList() {
   });
   // Tap for an ordinary menu. Hold for the settings, so nobody finds them by accident.
   const more = $('#b-more'); let hold, held = false;
-  more.onpointerdown = () => { held = false; hold = setTimeout(() => { held = true; expanded = false; spot = ''; drawSettings(); show('settings'); }, 650); };
+  more.onpointerdown = () => { held = false; hold = setTimeout(() => { held = true; expanded = false; spot = installed = ''; drawSettings(); show('settings'); }, 650); };
   more.onpointerup = more.onpointerleave = more.onpointercancel = () => clearTimeout(hold);
   more.onclick = () => { if (!held) menu([['refresh', t.refresh], ['about', t.aboutData]], null, k => (k === 'refresh' ? refresh(true) : sheet.open('about', pages[0].r, 0, t, cfg.lang))); };
   search();
-  show('list');
+  show('list'); badge(); seek();
 }
 /** Search works for any place in the world. Results open in a sheet and never touch the trick. */
 function search() {
@@ -415,6 +415,31 @@ function search() {
   };
 }
 
+/* ---------- App version ---------- */
+let registration = null, installed = '', sought = 0;       // installed = the message under the button, '…' while looking
+const waiting = () => (navigator.serviceWorker?.controller ? registration?.waiting : null);
+/** The dot stays away while a trick is running. */
+const badge = () => $('#b-more')?.classList.toggle('news', !!waiting() && trick.phase === 'idle');
+async function seek(asked = false) {
+  if (!registration || (!asked && Date.now() - sought < 6e4)) return;
+  sought = Date.now();
+  try { await registration.update(); return !!(registration.installing || registration.waiting); } catch { return null; }
+}
+async function appButton() {
+  const w = waiting();
+  if (w) {
+    installed = t.updating; drawSettings();
+    navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+    w.postMessage('install'); setTimeout(() => location.reload(), 5000);
+    return;
+  }
+  installed = '…'; drawSettings();
+  const found = await seek(true);
+  if (!found) installed = found === false ? t.latest : t.offline;
+  if (waiting()) installed = '';
+  if (open === 'settings') drawSettings();
+}
+
 /* ---------- Settings ---------- */
 let pressed = null;
 addEventListener('pointerdown', e => { pressed = e.target.closest('button'); }, true);
@@ -439,13 +464,15 @@ function drawSettings() {
     const [worst, off] = Object.entries(live.off).sort((a, b) => b[1] - a[1])[0];
     note = `${t.fits.replace('{f}', live.wish.replace('/', '° / ') + '°').replace('{list}', ids.slice(1).map(id => named(id)[0]).join(', '))}${off > 5 ? ` ${t.weak.replace('{city}', named(worst)[0]).replace('{n}', Math.round(off))}` : ''} ${t.updated}: ${new Date(live.at).toLocaleString(cfg.lang, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`;
   }
+  const news = !!waiting(), says = installed === '…' ? t.checking : installed || (news ? t.ready : '');
+  const app = `<div class="group">${row('app', 'update', news ? t.update : t.check, news ? '<i class="blue"></i>' : VERSION)}</div>${says ? `<div class="note">${says}</div>` : ''}`;
   const el = $('#settings'), top = el.querySelector('.scroll')?.scrollTop || 0;
   el.innerHTML = `<div class="scroll"><button class="backlink" data-k="back">${ui.back}${t.back}</button><div class="big-title">${t.settings}</div>
-    <div class="group">${row('lang', 'globe', t.language, t.lang)}${row('today', 'calendar', t.today, cfg.today === null ? t.auto : t.days[cfg.today])}${row('values', 'temp', t.values, expanded ? '' : `${cfg.lo}° / ${cfg.hi}°`)}
+    ${news ? app : ''}<div class="group">${row('lang', 'globe', t.language, t.lang)}${row('today', 'calendar', t.today, cfg.today === null ? t.auto : t.days[cfg.today])}${row('values', 'temp', t.values, expanded ? '' : `${cfg.lo}° / ${cfg.hi}°`)}
       ${expanded ? row('lo', '', t.min, `${cfg.lo}°`, 'sub') + row('hi', '', t.max, `${cfg.hi}°`, 'sub') : ''}${row('icon', 'cloudr', t.icon, weather(cfg.icon))}${row('lock', 'timer', t.lock, t.seconds(cfg.lock))}</div>
     <div class="group"><button data-k="here"><span class="ic">${ui.loc}</span><span class="lb">${t.here}</span><span class="sw ${cfg.here ? 'on' : ''}"></span></button>${cfg.here ? row('update', 'refresh', t.hereNow, nameOf(goal())) : ''}</div>${spot ? `<div class="note">${spot}</div>` : ''}
     <div class="group"><button data-k="live"><span class="ic">${ui.cloudr}</span><span class="lb">${t.live}</span><span class="sw ${cfg.live ? 'on' : ''}"></span></button>${row('suggest', 'temp', t.suggested, `${tip.lo}° / ${tip.hi}°`)}</div><div class="note">${t.fromHome.replace('{home}', named(ids[0])[0])}${note ? `<br>${note}` : ''}</div>
-    <button class="resetb" data-k="reset">${t.reset}</button></div>`;
+    ${news ? '' : app}<button class="resetb" data-k="reset">${t.reset}</button></div>`;
   el.firstChild.scrollTop = top;
 }
 const nameOf = c => t.cities[c.id]?.[0] || c.names[cfg.lang];
@@ -471,6 +498,7 @@ $('#settings').onclick = e => {
   if (k === 'lock') return choose([5, 8, 10, 15, 20].map(n => [n, t.seconds(n)]), 'lock');
   if (k === 'here') { cfg.here = !cfg.here; spot = ''; saveCfg(); if (cfg.here) return locate(); refresh(true); return drawSettings(); }
   if (k === 'update') return locate();
+  if (k === 'app') return appButton();
   if (k === 'live') { cfg.live = !cfg.live; saveCfg(); if (trick.phase !== 'idle') trick.reset(); seat(); renderAll(); refresh(true); return drawSettings(); }
   if (k === 'suggest') { Object.assign(cfg, suggest(current(cities[0]).days)); saveCfg(); renderAll(); refresh(true); return drawSettings(); }
   if (k === 'reset') { restart(); show(null); }
@@ -489,12 +517,16 @@ requestAnimationFrame(frame);
 refresh();
 indexedDB?.deleteDatabase?.(ID);   // pictures stored by the first version
 
+/* ---------- Updates ----------
+ * A new version downloads quietly and then waits. A blue dot on the list's menu button says so, and Settings
+ * installs it. If the button is never used, it takes over the next time the app is started from closed. */
 if ('serviceWorker' in navigator) {
-  const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('./sw.js').then(r => {
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); });
+    registration = r; badge();
+    r.addEventListener('updatefound', () => {
+      const w = r.installing;
+      w.addEventListener('statechange', () => { if (w.state === 'installed' || w.state === 'redundant') { if (installed === '…') installed = w.state === 'redundant' && !waiting() ? t.offline : ''; badge(); if (open === 'settings') drawSettings(); } });
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) seek(true); });
   }).catch(() => {});
-  let done = false;
-  // Take an update only between performances
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done && trick.phase === 'idle' && !open) { done = true; location.reload(); } });
 }

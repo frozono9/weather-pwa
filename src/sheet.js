@@ -27,7 +27,7 @@ function chart(kind, hours, lang, now) {
     ${[0, 6, 12, 18].map(h => `<path d="M${x(h)} ${TOP - 12}V${BOT}" class="gl d"/><text x="${x(h) + 3}" y="${H - 6}">${clock(lang, h * 60, false, false)}</text>`).join('')}
     ${w ? `<path d="${smooth(w)}L${RIGHT} ${BOT}H0Z" fill="${K.color[0]}" opacity=".22"/>` : ''}
     <path d="${line}L${RIGHT} ${BOT}H0Z" fill="url(#f)"/><path d="${line}" fill="none" stroke="url(#g)" stroke-width="3.5" stroke-linecap="round"/>
-    ${now == null ? '' : `<rect x="0" y="${TOP - 12}" width="${x(now)}" height="${BOT - TOP + 12}" fill="#1c1c1e" opacity=".45"/>`}
+    ${now == null ? '' : `<rect x="0" y="${TOP - 12}" width="${x(now)}" height="${BOT - TOP + 12}" class="past"/>`}
     <g class="cur" ${now == null ? 'visibility="hidden"' : ''}><path class="cl" d="M0 ${TOP - 12}V${BOT}"/><circle r="5.5"/></g></svg>`
     + (kind === 'cond' ? `<div class="icons">${hours.filter((_, i) => i % 3 === 1).map(h => weather(h.icon)).join('')}</div>` : '');
 }

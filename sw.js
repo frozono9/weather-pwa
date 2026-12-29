@@ -2,7 +2,7 @@
  * is ever fetched or cached. Bump CACHE_VERSION on every deploy. */
 
 const CACHE_PREFIX = 'weather-pwa-';
-const CACHE_VERSION = `${CACHE_PREFIX}v7`;
+const CACHE_VERSION = `${CACHE_PREFIX}v8`;
 // Maps of the other cities are kept the first time they are shown
 const ASSETS = [
   './',
@@ -37,9 +37,13 @@ self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_VERSION)
       .then(cache => cache.addAll(ASSETS.map(url => new Request(url, { cache: 'reload' }))))
-      .then(() => self.skipWaiting())
+      // Wait for the button in Settings. Versions up to v7 have no button, so those are replaced at once.
+      .then(() => caches.keys())
+      .then(keys => { if (keys.some(k => /^weather-pwa-v[1-7]$/.test(k))) return self.skipWaiting(); })
   );
 });
+
+self.addEventListener('message', event => { if (event.data === 'install') self.skipWaiting(); });
 
 self.addEventListener('activate', event => {
   event.waitUntil(
