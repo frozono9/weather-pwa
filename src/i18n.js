@@ -15,9 +15,6 @@ const T = {
     settings: 'Settings', back: 'Back', language: 'Language', today: 'Current Day of the Week', values: 'Force Values', min: 'Minimum Temperature', max: 'Maximum Temperature', icon: 'Force Icon', lock: 'Lock City After', seconds: n => `${n} s`, reset: 'Reset',
     icons: { sun: 'Sunny', cs: 'Cloudy Sun', cloud: 'Cloudy', snow: 'Snow', lr: 'Light Rain', hr: 'Heavy Rain', th: 'Thunderstorm', scr: 'Sunny Cloudy Rainy', cm: 'Cloudy Moon' },
     live: 'Live Weather', updated: 'Updated', suggested: 'Suggested Values', range: 'This week the cities show lows from {a}° to {b}° and highs from {c}° to {d}°.', source: 'Weather data by Open-Meteo.com',
-    photosReveal: 'Photos Reveal', homeShot: 'Home Screen Screenshot', spots: 'Mark Weather and Photos Icons', tapWeather: 'Tap the Weather icon', tapPhotos: 'Now tap the Photos icon', filler: 'Other Photos', postcards: 'Postcards', add: 'Add', clear: 'Remove All', set: 'Set', addMore: 'Add More', remove: 'Remove', replace: 'Replace',
-    photosNote: 'Opens on your home screen. In Weather, tap the map button or swipe up on the toolbar to go back to it. The last photo is the postcard for the locked city.',
-    recents: 'Recents', albums: 'Albums', select: 'Select', yesterday: 'Yesterday', edit: 'Edit', count: '7,118 Photos, 650 Videos', tabs: ['Library', 'For You', 'Albums', 'Search'],
   },
   es: {
     lang: 'Español', weather: 'Tiempo', search: 'Buscar una ciudad o aeropuerto', now: 'Ahora', auto: 'Auto',
@@ -35,9 +32,6 @@ const T = {
     settings: 'Ajustes', back: 'Atrás', language: 'Idioma', today: 'Día actual de la semana', values: 'Valores forzados', min: 'Temperatura mínima', max: 'Temperatura máxima', icon: 'Icono forzado', lock: 'Fijar ciudad tras', seconds: n => `${n} s`, reset: 'Restablecer',
     icons: { sun: 'Soleado', cs: 'Sol y nubes', cloud: 'Nublado', snow: 'Nieve', lr: 'Lluvia ligera', hr: 'Lluvia intensa', th: 'Tormenta', scr: 'Sol, nubes y lluvia', cm: 'Luna y nubes' },
     live: 'Tiempo real', updated: 'Actualizado', suggested: 'Valores sugeridos', range: 'Esta semana las ciudades muestran mínimas de {a}° a {b}° y máximas de {c}° a {d}°.', source: 'Datos meteorológicos de Open-Meteo.com',
-    photosReveal: 'Revelación en Fotos', homeShot: 'Captura de la pantalla de inicio', spots: 'Marcar iconos de Tiempo y Fotos', tapWeather: 'Toca el icono de Tiempo', tapPhotos: 'Ahora toca el icono de Fotos', filler: 'Otras fotos', postcards: 'Postales', add: 'Añadir', clear: 'Eliminar todas', set: 'Listo', addMore: 'Añadir más', remove: 'Eliminar', replace: 'Cambiar',
-    photosNote: 'Se abre en tu pantalla de inicio. En Tiempo, toca el botón del mapa o desliza hacia arriba en la barra para volver a ella. La última foto es la postal de la ciudad fijada.',
-    recents: 'Recientes', albums: 'Álbumes', select: 'Seleccionar', yesterday: 'Ayer', edit: 'Editar', count: '7.118 fotos, 650 vídeos', tabs: ['Fototeca', 'Para ti', 'Álbumes', 'Buscar'],
   },
   ca: {
     lang: 'Català', weather: 'Temps', search: 'Cerca una ciutat o un aeroport', now: 'Ara', auto: 'Auto',
@@ -55,9 +49,6 @@ const T = {
     settings: 'Configuració', back: 'Enrere', language: 'Idioma', today: 'Dia actual de la setmana', values: 'Valors forçats', min: 'Temperatura mínima', max: 'Temperatura màxima', icon: 'Icona forçada', lock: 'Fixa la ciutat després de', seconds: n => `${n} s`, reset: 'Restableix',
     icons: { sun: 'Assolellat', cs: 'Sol i núvols', cloud: 'Ennuvolat', snow: 'Neu', lr: 'Pluja lleugera', hr: 'Pluja intensa', th: 'Tempesta', scr: 'Sol, núvols i pluja', cm: 'Lluna i núvols' },
     live: 'Temps real', updated: 'Actualitzat', suggested: 'Valors suggerits', range: 'Aquesta setmana les ciutats mostren mínimes de {a}° a {b}° i màximes de {c}° a {d}°.', source: 'Dades meteorològiques d’Open-Meteo.com',
-    photosReveal: 'Revelació a Fotos', homeShot: 'Captura de la pantalla d’inici', spots: 'Marca les icones de Temps i Fotos', tapWeather: 'Toca la icona de Temps', tapPhotos: 'Ara toca la icona de Fotos', filler: 'Altres fotos', postcards: 'Postals', add: 'Afegeix', clear: 'Elimina-les totes', set: 'Fet', addMore: 'Afegeix-ne més', remove: 'Elimina', replace: 'Canvia',
-    photosNote: 'S’obre a la teva pantalla d’inici. A Temps, toca el botó del mapa o llisca cap amunt a la barra per tornar-hi. L’última foto és la postal de la ciutat fixada.',
-    recents: 'Recents', albums: 'Àlbums', select: 'Selecciona', yesterday: 'Ahir', edit: 'Edita', count: '7.118 fotos, 650 vídeos', tabs: ['Fototeca', 'Per a tu', 'Àlbums', 'Cerca'],
   },
 };
 export const LANGS = Object.keys(T);

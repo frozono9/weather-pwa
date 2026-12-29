@@ -4,14 +4,13 @@ import { createTrick } from './trick.js';
 import { createSky, sceneParams, blend } from './sky.js';
 import { weather, ui } from './icons.js';
 import { dict, clock, LANGS } from './i18n.js';
-import { media } from './media.js';
 
 const $ = s => document.querySelector(s);
 const ID = 'weather-pwa';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(`${ID}:${k}`)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(`${ID}:${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
 
-const cfg = { lang: 'en', today: null, lo: 19, hi: 26, icon: 'cs', lock: 10, live: true, photos: false, spots: { weather: [.61, .235], photos: [.378, .12] }, ...read('settings', {}) };
+const cfg = { lang: 'en', today: null, lo: 19, hi: 26, icon: 'cs', lock: 10, live: true, ...read('settings', {}) };
 const saveCfg = () => write('settings', cfg);
 const trick = createTrick({ lockMs: () => cfg.lock * 1000, load: () => read('trick', null), save: s => write('trick', s) });
 const byId = Object.fromEntries(CITIES.map(c => [c.id, c]));
@@ -208,7 +207,7 @@ addEventListener('online', () => refresh());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 
 /* ---------- Screens ---------- */
-function show(name) { open = name; for (const s of ['list', 'settings', 'home', 'photos', 'viewer']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list') && !(name === 'viewer' && s === 'photos')); requestDraw(); beat(); }
+function show(name) { open = name; for (const s of ['list', 'settings']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list')); requestDraw(); beat(); }
 function restart() { trick.reset(); if (fresh) useLive(fresh); renderAll(); pages.forEach(p => { p.scroll.scrollTop = 0; }); goTo(0); }
 
 let forcedAt = 0;
@@ -218,7 +217,6 @@ $('#b-list').onclick = () => {
   if (Date.now() - forcedAt < 1200) return;      // a double tap must not open the list
   openList();
 };
-$('#b-map').onclick = () => { if (homeReady()) show('home'); };
 
 function openList() {
   const locked = trick.lockedCity, order = trick.order(ids);
@@ -248,15 +246,9 @@ function menu(options, value, pick) {
   const on = m.querySelector('.on'); if (on) on.parentNode.scrollTop = on.offsetTop - on.parentNode.offsetTop - 100;
 }
 const choose = (options, key, after) => menu(options, cfg[key], v => { cfg[key] = v; after?.(v); saveCfg(); t = dict(cfg.lang); document.documentElement.lang = cfg.lang; drawSettings(); renderAll(); });
-function pickFiles(multiple, use) {
-  const f = $('#file'); f.multiple = multiple; f.value = '';
-  f.onchange = async () => { if (!f.files.length) return; try { await use([...f.files]); navigator.storage?.persist?.(); } catch (e) { alert(e.message || e); } drawSettings(); };
-  f.click();
-}
 let expanded = false;
 function drawSettings() {
   const row = (id, icon, label, value = '', cls = '') => `<button data-k="${id}" class="${cls}"><span class="ic">${icon ? ui[icon] : ''}</span><span class="lb">${label}</span><span class="vl">${value}</span><span class="chv">${ui.chev}</span></button>`;
-  const thumb = k => (media.url(k) ? `<img class="thumb" src="${media.url(k)}" alt="">` : t.add);
   const seen = CITIES.map(current), tip = suggest(seen), all = seen.flatMap(c => c.days.slice(0, 7)), lows = all.map(d => d.lo), highs = all.map(d => d.hi);
   const note = t.range.replace('{a}', Math.min(...lows)).replace('{b}', Math.max(...lows)).replace('{c}', Math.min(...highs)).replace('{d}', Math.max(...highs))
     + (cfg.live && live ? ` ${t.updated}: ${new Date(live.at).toLocaleString(cfg.lang, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` : '');
@@ -265,9 +257,6 @@ function drawSettings() {
     <div class="group">${row('lang', 'globe', t.language, t.lang)}${row('today', 'calendar', t.today, cfg.today === null ? t.auto : t.days[cfg.today])}${row('values', 'temp', t.values, expanded ? '' : `${cfg.lo}° – ${cfg.hi}°`)}
       ${expanded ? row('lo', '', t.min, `${cfg.lo}°`, 'sub') + row('hi', '', t.max, `${cfg.hi}°`, 'sub') : ''}${row('icon', 'cloudr', t.icon, weather(cfg.icon))}${row('lock', 'timer', t.lock, t.seconds(cfg.lock))}</div>
     <div class="group"><button data-k="live"><span class="ic">${ui.cloudr}</span><span class="lb">${t.live}</span><span class="sw ${cfg.live ? 'on' : ''}"></span></button>${row('suggest', 'temp', t.suggested, `${tip.lo}° – ${tip.hi}°`)}</div><div class="note">${note}</div>
-    <div class="group"><button data-k="photos"><span class="ic">${ui.photo}</span><span class="lb">${t.photosReveal}</span><span class="sw ${cfg.photos ? 'on' : ''}"></span></button>
-      ${cfg.photos ? row('home', 'phone', t.homeShot, thumb('home')) + (media.url('home') ? row('spots', 'target', t.spots) : '') + row('fill', 'library', t.filler, media.fillers().length || t.add) : ''}</div>
-    ${cfg.photos ? `<div class="note">${t.photosNote}</div><div class="gh">${t.postcards}</div><div class="group">${ids.map(id => row(`card:${id}`, 'photo', t.cities[id][0], thumb(`card:${id}`))).join('')}</div>` : ''}
     <button class="resetb" data-k="reset">${t.reset}</button></div>`;
   el.firstChild.scrollTop = top;
 }
@@ -285,65 +274,8 @@ $('#settings').onclick = e => {
   if (k === 'lock') return choose([5, 8, 10, 15, 20].map(n => [n, t.seconds(n)]), 'lock');
   if (k === 'live') { cfg.live = !cfg.live; saveCfg(); renderAll(); refresh(!live); return drawSettings(); }
   if (k === 'suggest') { Object.assign(cfg, suggest(CITIES.map(current))); saveCfg(); renderAll(); return drawSettings(); }
-  if (k === 'photos') { cfg.photos = !cfg.photos; saveCfg(); return drawSettings(); }
-  if (k === 'home') return pickFiles(false, f => media.setHome(f[0]));
-  if (k === 'spots') return markSpots();
-  if (k === 'fill') {
-    const add = () => pickFiles(true, f => media.addFillers(f));
-    return media.fillers().length ? menu([[1, t.addMore], [0, t.clear]], null, v => (v ? add() : media.remove('fill:').then(drawSettings))) : add();
-  }
-  if (k.startsWith('card:')) {
-    const add = () => pickFiles(false, f => media.setCard(k.slice(5), f[0]));
-    return media.url(k) ? menu([[1, t.replace], [0, t.remove]], null, v => (v ? add() : media.remove(k).then(drawSettings))) : add();
-  }
   if (k === 'reset') { restart(); show(null); }
 };
-
-/* ---------- Home screen and Photos reveal ---------- */
-const homeReady = () => cfg.photos && !!media.url('home');
-function drawHome() {
-  $('#home').innerHTML = `<img src="${media.url('home')}" alt="">` + ['weather', 'photos'].map(k => `<button data-app="${k}" aria-label="${k}" style="left:${cfg.spots[k][0] * 100}%;top:${cfg.spots[k][1] * 100}%"></button>`).join('');
-  $('#home').onclick = e => { const a = e.target.closest('[data-app]')?.dataset.app; if (a === 'weather') show(null); if (a === 'photos') openPhotos(); };
-}
-function markSpots() {
-  drawHome();
-  const el = $('#home'), steps = ['weather', 'photos'], hint = document.createElement('div');
-  hint.className = 'hint'; hint.textContent = t.tapWeather; el.append(hint);
-  el.onclick = e => {
-    cfg.spots[steps.shift()] = [e.clientX / innerWidth, e.clientY / innerHeight];
-    hint.textContent = t.tapPhotos;
-    if (!steps.length) { saveCfg(); drawHome(); show('settings'); }
-  };
-  show('home');
-}
-function openPhotos() {
-  const card = trick.lockedCity && media.url(`card:${trick.lockedCity}`);
-  const pics = [...media.fillers(), ...(card ? [card] : [])];
-  $('#photos').innerHTML = `<div class="ph"><div><button>${ui.back}${t.albums}</button><span>${t.select}</span></div><div class="big-title">${t.recents}</div></div>
-    <div class="scroll"><div class="gridp">${pics.map(u => `<img src="${u}" alt="">`).join('')}</div><div class="count">${t.count}</div></div>
-    <div class="tabs">${t.tabs.map((x, i) => `<span class="${i === 2 ? 'on' : ''}">${ui[['library', 'heart', 'photo', 'search'][i]]}${x}</span>`).join('')}</div>`;
-  const s = $('#photos .scroll');
-  s.scrollTop = s.scrollHeight;
-  $('#photos .gridp').onclick = e => { const i = [...e.currentTarget.children].indexOf(e.target); if (i >= 0) openPhoto(pics, i); };
-  $('#photos .ph button').onclick = () => show('home');
-  swipeUp($('#photos .tabs'), () => show('home'));
-  show('photos');
-}
-function openPhoto(pics, i) {
-  $('#viewer').innerHTML = `<div class="vh"><button>${ui.back}</button><p>${t.yesterday}<small>18:26</small></p><em>${t.edit}</em></div><div id="strip">${pics.map(u => `<img src="${u}" alt="">`).join('')}</div>
-    <div class="minis">${pics.slice(-14).map(u => `<img src="${u}" alt="">`).join('')}</div><div class="tabs">${['share', 'heart', 'info', 'trash'].map(k => `<span>${ui[k]}</span>`).join('')}</div>`;
-  $('#viewer button').onclick = () => show('photos');
-  swipeUp($('#viewer .tabs'), () => show('home'));
-  show('viewer');
-  $('#strip').scrollTo({ left: i * innerWidth, behavior: 'instant' });
-}
-function swipeUp(el, done) {
-  let y = null;
-  el.addEventListener('touchstart', e => { y = e.touches[0].clientY; }, { passive: true });
-  el.addEventListener('touchmove', e => { if (y !== null && y - e.touches[0].clientY > 45) { y = null; done(); } }, { passive: true });
-  el.addEventListener('touchend', () => { y = null; });
-}
-swipeUp($('#bar'), () => { if (homeReady()) show('home'); });
 
 /* ---------- Start ---------- */
 $('#b-map').innerHTML = ui.map; $('#b-list').innerHTML = ui.list;
@@ -355,12 +287,7 @@ addEventListener('resize', () => { sky.resize(); goTo(page); });
 document.addEventListener('gesturestart', e => e.preventDefault());
 requestAnimationFrame(frame);
 refresh();
-media.load().then(() => {
-  if (!homeReady()) return;
-  document.body.classList.add('still');
-  drawHome(); show('home');
-  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('still')));
-}).catch(() => { /* no storage: the rest still works */ });
+indexedDB?.deleteDatabase?.(ID);   // pictures stored by the first version
 
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller;

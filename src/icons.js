@@ -42,12 +42,4 @@ export const ui = {
   globe: L('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>'),
   cloudr: L('<path d="M7 15a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5 1A3.6 3.6 0 0 1 17 15zM8 18l-1 2M12 18l-1 2M16 18l-1 2"/>'),
   timer: L('<circle cx="12" cy="13" r="8"/><path d="M12 9v4.5l2.5 1.5M10 2.5h4"/>'),
-  photo: L('<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M3.5 16.5l5-5 4 4 2.5-2.5 5.5 5"/><circle cx="15.5" cy="9" r="1.3"/>'),
-  phone: L('<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.8h3"/>'),
-  target: L('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>'),
-  share: L('<path d="M12 15V3M8.5 6L12 2.8 15.5 6M8 9.5H6v11h12v-11h-2"/>'),
-  heart: L('<path d="M12 20S3.5 15 3.5 8.8A4.5 4.5 0 0 1 12 6.8a4.5 4.5 0 0 1 8.5 2C20.5 15 12 20 12 20z"/>'),
-  info: L('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path stroke-width="2.3" d="M12 7.8h.01"/>'),
-  trash: L('<path d="M4 6.5h16M9 6V3.8h6V6M6 6.5l1 14h10l1-14M10 10v7M14 10v7"/>'),
-  library: L('<rect x="3" y="8.5" width="18" height="11.5" rx="2"/><path d="M5 5.8h14M7 3.2h10"/>'),
 };
