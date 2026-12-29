@@ -10,15 +10,14 @@ const N = 17, dates = Array.from({ length: N }, (_, i) => new Date(Date.UTC(2026
 const fill = f => Array.from({ length: N * 24 }, (_, i) => f(i));
 const reply = CITIES.map((_, k) => ({
   daily: { time: dates, temperature_2m_max: dates.map((_, i) => 5.4 + i + k), temperature_2m_min: dates.map(() => -2.6), precipitation_probability_max: dates.map(() => null) },
-  hourly: { temperature_2m: fill(i => i / 100), weather_code: fill(i => (i < 48 ? 3 : 0)), precipitation: fill(() => .1), uv_index: fill(() => null) },
-  current: { relative_humidity_2m: 70, wind_speed_10m: 3.4, wind_direction_10m: 270 },
+  hourly: { temperature_2m: fill(i => i / 100), weather_code: fill(i => (i < 48 ? 3 : 0)), precipitation: fill(() => .1), uv_index: fill(() => null), relative_humidity_2m: fill(() => 70), wind_speed_10m: fill(() => 12.4) },
 }));
 const net = air => async url => ({ ok: !url.includes('air-quality') || air, json: async () => (url.includes('air-quality') ? CITIES.map(() => ({ current: { us_aqi: 21 } })) : structuredClone(reply)) });
 
 test('reads the reply, starts at the local date, and survives losing air quality', async () => {
   const live = await fetchLive(CITIES, net(true)), c = liveCity(CITIES[0], live, { date: '2026-12-29', hour: 10 });
   assert.equal(c.days.length, 10); assert.deepEqual(c.days[0], { icon: 'cloud', lo: -3, hi: 6, pop: 0 });
-  assert.equal(c.hours.length, 24); assert.equal(c.sky, 'cloudy'); assert.equal(c.aqi, 21); assert.equal(c.dir, 90); assert.equal(c.rain, 2);
+  assert.equal(c.hour(0, 10).temp, 0); assert.equal(c.hour(1, 0).icon, 'sun'); assert.equal(c.hour(9, 23).wind, 12); assert.equal(c.hour(0, 3).uv, 0); assert.equal(c.hour(0, 3).hum, 70); assert.equal(c.sky, 'cloudy'); assert.equal(c.aqi, 21); assert.equal(c.rain, 2);
   assert.equal((await fetchLive(CITIES, net(false))).cities.paris.aqi, 51);
 });
 test('a forecast that has run out is not used', async () => {

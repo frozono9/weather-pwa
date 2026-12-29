@@ -1,9 +1,11 @@
 import { CITIES, localTime, sunTimes, daylight, tempAt } from './cities.js';
-import { fetchLive, fetchPool, liveCity } from './live.js';
+import { fetchLive, fetchPool, liveCity, findPlaces } from './live.js';
 import { HOME, POOL, pick, suggest } from './pool.js';
 import { createTrick } from './trick.js';
 import { createSky, sceneParams, blend } from './sky.js';
-import { weather, ui } from './icons.js';
+import { weather, ui, horizon } from './icons.js';
+import { createSheet } from './sheet.js';
+import { createMap } from './map.js';
 import { dict, clock, LANGS } from './i18n.js';
 
 const $ = s => document.querySelector(s);
@@ -21,7 +23,7 @@ let page = 0, open = null;      // open = the screen covering the weather, or nu
 
 /* ---------- What each city shows ---------- */
 const RAINY = ['lr', 'hr', 'th', 'scr'];
-let live = read('live', null);
+let live = read('live2', null);
 const alive = c => liveCity(c, live, localTime(c.tz));
 /** Take the chosen cities when their forecasts are good for all eight, else the built-in ones. */
 function seat() {
@@ -44,33 +46,57 @@ function named(id) {
   if (!regions.has(key)) regions.set(key, new Intl.DisplayNames(cfg.lang, { type: 'region', style: cc === 'HK' ? 'short' : 'long' }).of(cc));
   return [names[cfg.lang], regions.get(key)];
 }
-function report(base) {
-  const c = current(base), lt = localTime(c.tz), sun = sunTimes(c);
+const nightly = { sun: 'moon', cs: 'cm', scr: 'lr' };
+const skyOf = { sun: 'sunny', cs: 'partlyCloudy', cloud: 'cloudy', lr: 'rain', hr: 'rain', scr: 'rain', th: 'rain', snow: 'snow' };
+const wetKind = i => ({ lr: 'rain', hr: 'rain', scr: 'rain', th: 'storm', snow: 'snow' }[i]);
+/** One hour of the built-in forecast, which only has daily figures. */
+function invented(c, day, k, h, hourNow) {
+  const wet = RAINY.includes(day.icon), wind = Math.round(c.wind * 3.6 * (.75 + .35 * Math.sin((h + k * 5) / 24 * 2 * Math.PI - 2)));
+  return { icon: (k === 0 && c.now[h - hourNow]) || day.icon, temp: tempAt(day, h), feels: tempAt(day, h), wet: wet ? .3 : 0, pop: day.pop, wind, gust: Math.round(wind * 1.7), dir: c.dir, hum: Math.round(c.hum + 8 * Math.cos(h / 24 * 2 * Math.PI)), uv: Math.round(Math.max(0, 6 * Math.sin(Math.PI * (h - 7) / 13))), vis: wet ? 12 : 24 };
+}
+/** Everything a page, a card or a sheet needs to know about one city. `extra` is a searched place outside the trick. */
+function report(base, extra = null) {
+  let c = extra || current(base); const lt = localTime(c.tz), sun = sunTimes(c);
   const today = cfg.today ?? lt.weekday;
   const force = { icon: cfg.icon, lo: cfg.lo, hi: cfg.hi, pop: [...RAINY, 'snow'].includes(cfg.icon) ? 40 : 0 };
-  const days = trick.days(c.id, c.days, today, force);
-  const isDay = m => m >= sun.rise && m < sun.set;
-  const hours = Array.from({ length: 24 }, (_, i) => {
-    const h = (lt.hour + i) % 24, day = lt.hour + i < 24 ? 0 : 1, real = c.hours?.[i];
-    let icon = real?.icon ?? c.now[i] ?? c.days[day].icon;
-    if (!isDay(i ? h * 60 : lt.minutes)) icon = { sun: 'moon', cs: 'cm', scr: 'lr' }[icon] ?? icon;
-    // A forced day must agree with its own hours, so its temperatures are redrawn to fit
-    return { h, icon, temp: real && days[day] === c.days[day] ? Math.max(days[day].lo, Math.min(days[day].hi, real.temp)) : tempAt(days[day], h) };
-  });
-  const kind = i => ({ sun: 'sun', moon: 'moon', cs: 'cloud', cm: 'cloud', cloud: 'cloud', snow: 'snow', th: 'storm' }[i] ?? 'rain');
-  const first = kind(hours[0].icon);
-  // Sunset alone is not a change of weather
-  const same = k => k === first || (k === 'sun' && first === 'moon') || (k === 'moon' && first === 'sun');
-  const turn = hours.find(x => !same(kind(x.icon)));
-  const day = daylight(lt.minutes, sun);
-  return {
-    c, days, today, hours, sun, day, minutes: lt.minutes, temp: hours[0].temp,
-    name: named(c.id)[0], country: named(c.id)[1],
-    cond: t.sky[c.sky][isDay(lt.minutes) ? 0 : 1],
-    text: turn ? t.turns(t.kinds[kind(turn.icon)], clock(cfg.lang, turn.h * 60)) : t.stays(t.kinds[first]),
-    brief: turn ? t.turns(t.kinds[kind(turn.icon)], clock(cfg.lang, turn.h * 60)) : t.sky[c.sky][isDay(lt.minutes) ? 0 : 1],
-    params: sceneParams(c.sky === 'cloudy' && RAINY.includes(hours[0].icon) ? 'rain' : c.sky, day),
+  const days = extra ? c.days : trick.days(c.id, c.days, today, force);
+  const isDay = m => m >= sun.rise && m < sun.set, own = c.days, forced = k => days[k] !== own[k];
+  if (forced(0)) c = { ...c, sky: skyOf[cfg.icon] || c.sky };   // the headline agrees with a forced today
+  const made = new Map();
+  const hoursFor = k => {
+    if (!made.has(k)) made.set(k, Array.from({ length: 24 }, (_, h) => {
+      const d = days[k], x = c.hour ? c.hour(k, h) : invented(c, d, k, h, lt.hour);
+      // A forced day has to agree with itself in every view, so its hours are redrawn to fit
+      if (forced(k)) Object.assign(x, { icon: d.icon, temp: tempAt(d, h), feels: tempAt(d, h), pop: d.pop, wet: d.pop && h > 10 && h < 18 ? .4 : 0 });
+      else x.temp = Math.max(d.lo, Math.min(d.hi, x.temp));
+      if (!isDay(k === 0 && h === lt.hour ? lt.minutes : h * 60)) x.icon = nightly[x.icon] ?? x.icon;
+      return { h, ...x };
+    }));
+    return made.get(k);
   };
+  const hours = [...hoursFor(0).slice(lt.hour), ...hoursFor(1)].slice(0, 25), at = hours[0], day = daylight(lt.minutes, sun);
+  const [name, country] = extra ? [c.name, c.country] : named(c.id);
+  return {
+    c, days, today, hours, hoursFor, forced, sun, day, name, country, date: lt.date, minutes: lt.minutes, temp: at.temp, feels: at.feels, vis: at.vis,
+    dew: Math.round(at.temp - (100 - at.hum) / 5), cond: t.sky[c.sky][isDay(lt.minutes) ? 0 : 1],
+    params: sceneParams(c.sky === 'cloudy' && RAINY.includes(at.icon) ? 'rain' : c.sky, day),
+  };
+}
+/** Up to three plain sentences about the next five days. */
+function highlights(r) {
+  const say = t.hl, out = [], on = k => t.when(k, t.full[(r.today + k) % 7]), hour = h => clock(cfg.lang, h * 60, false, false);
+  const wet = wetKind(r.hours[0].icon), next = r.hours.findIndex(x => (wet ? !wetKind(x.icon) : wetKind(x.icon)));
+  const later = r.days.slice(1, 5).findIndex(d => wetKind(d.icon)) + 1;
+  if (wet) out.push([r.hours[0].icon, next > 0 ? say.ends(say.words[wet], hour(r.hours[next].h)) : say.on(say.words[wet], on(0))]);
+  else if (next > 0) out.push([r.hours[next].icon, say.starts(say.words[wetKind(r.hours[next].icon)], hour(r.hours[next].h))]);
+  else if (later) out.push([r.days[later].icon, say.on(say.words[wetKind(r.days[later].icon)], on(later))]);
+  else out.push([r.hours[0].icon, say.dry]);
+  // Never point at the forced day
+  const swing = [1, 2, 3, 4].filter(k => !r.forced(k) && !r.forced(0)).map(k => [r.days[k].hi - r.days[0].hi, k]).sort((a, b) => Math.abs(b[0]) - Math.abs(a[0]))[0];
+  if (swing && Math.abs(swing[0]) >= 3) out.push(['temp', say[swing[0] > 0 ? 'warm' : 'cool'](r.days[swing[1]].hi, on(swing[1]))]);
+  const gusts = [0, 1, 2, 3, 4].map(k => [Math.max(...r.hoursFor(k).map(x => x.gust)), k]).sort((a, b) => b[0] - a[0])[0];
+  if (gusts[0] >= 50) out.push(['wind', say.gust(gusts[0], on(gusts[1]))]);
+  return out;
 }
 
 const heat = v => { // temperature to colour, for the bars and the map
@@ -82,44 +108,80 @@ const heat = v => { // temperature to colour, for the bars and the map
 
 /* ---------- Page markup ---------- */
 const h2 = (icon, text) => `<h2>${ui[icon]}${text}</h2>`;
-function dayRows(r) {
+const VIEWS = { cond: 'clouds', rain: 'drop', wind: 'wind' };
+
+/** The next 24 hours, with sunrise and sunset slotted in where they fall. */
+function hourRow(r, view) {
+  const top = Math.max(20, ...r.hours.map(x => x.gust)), cells = [];
+  r.hours.forEach((x, i) => {
+    const label = i ? clock(cfg.lang, x.h * 60) : t.now, night = x.h * 60 < r.sun.rise || x.h * 60 >= r.sun.set;
+    if (view === 'cond') cells.push(`<div><b>${label}</b>${weather(x.icon)}<span>${x.temp}°</span></div>`);
+    if (view === 'rain') cells.push(`<div><b>${label}</b><span class="tank ${night ? 'dk' : ''}"><i style="height:${x.wet ? Math.min(100, 12 + x.wet * 22) : 0}%"></i></span><em class="${x.pop >= 10 ? 'on' : ''}">${x.pop >= 10 ? ui.drop : ''}${Math.round(x.pop / 5) * 5}%</em></div>`);
+    if (view === 'wind') cells.push(`<div class="w"><b>${label}</b><span>${x.wind}<small>km/h</small></span></div>`);
+    for (const k of ['rise', 'set']) {
+      const m = r.sun[k], from = i ? x.h * 60 : r.minutes;
+      if (m > from && m <= x.h * 60 + 59) cells.push(`<div class="${view === 'wind' ? 'w' : ''}"><b>${clock(cfg.lang, m, true)}</b>${horizon(k === 'rise')}<span class="sn">${k === 'rise' ? t.sunrise : t.sunset}</span></div>`);
+    }
+  });
+  if (view !== 'wind') return cells.join('');
+  // The wind ribbon runs under all the columns
+  const w = cells.length * 54, n = r.hours.length, x = i => i / (n - 1) * w, y = v => 46 - v / top * 40;
+  const line = f => r.hours.map((h, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(f(h)).toFixed(1)}`).join('');
+  return `${cells.join('')}<svg class="ribbon" style="width:${w}px" viewBox="0 0 ${w} 46" preserveAspectRatio="none"><path d="${line(h => h.gust)}L${w} 46H0Z" fill="#2fa39b" opacity=".5"/><path d="${line(h => h.wind)}" fill="none" stroke="#2ad0d6" stroke-width="3"/></svg>`;
+}
+function dayRows(r, view) {
   const min = Math.min(...r.days.map(d => d.lo)), max = Math.max(...r.days.map(d => d.hi)), pc = v => ((v - min) / (max - min || 1)) * 100;
-  return r.days.map((d, i) => {
-    const wd = (r.today + i) % 7, a = pc(d.lo), b = pc(d.hi);
-    const dot = i ? '' : `<u style="left:${Math.max(a, Math.min(b, pc(r.temp)))}%"></u>`;
-    return `<button class="day" data-wd="${wd}"><span>${t.days[wd]}</span><span class="i">${weather(d.icon)}${d.pop ? `<b>${d.pop}%</b>` : ''}</span><span class="lo">${d.lo}°</span><span class="track"><i style="left:${a}%;right:${100 - b}%;background:linear-gradient(90deg,${heat(d.lo)},${heat(d.hi)})"></i>${dot}</span><span class="hi">${d.hi}°</span></button>`;
+  const rise = r.sun.rise / 60, set = r.sun.set / 60, now = r.minutes / 60;
+  return r.days.map((d, k) => {
+    const wd = (r.today + k) % 7, open = `<button class="day ${view}" data-k="${k}" data-wd="${wd}"><span>${k ? t.days[wd] : t.todayRow}</span>`;
+    if (view === 'cond') {
+      const a = pc(d.lo), b = pc(d.hi), dot = k ? '' : `<u style="left:${Math.max(a + 3, Math.min(b - 3, pc(r.temp)))}%"></u>`;
+      return `${open}<span class="i">${weather(d.icon)}${d.pop ? `<b>${d.pop}%</b>` : ''}</span><span class="lo">${d.lo}°</span><span class="track"><i style="left:${a}%;right:${100 - b}%;background:linear-gradient(90deg,${heat(d.lo)},${heat(d.hi)})"></i>${dot}</span><span class="hi">${d.hi}°</span></button>`;
+    }
+    const hrs = r.hoursFor(k);
+    if (view === 'rain') {
+      const mm = Math.round(hrs.reduce((s, h) => s + h.wet, 0)), pop = Math.round(Math.max(...hrs.map(h => h.pop)) / 5) * 5;
+      const bars = Array.from({ length: 12 }, (_, i) => { const v = hrs[i * 2].wet + hrs[i * 2 + 1].wet, dk = i * 2 + 1 < rise || i * 2 + 1 > set; return `<i class="${dk ? 'dk' : ''} ${!k && Math.floor(now / 2) === i ? 'nw' : ''}"><u style="height:${v ? Math.min(100, 12 + v * 14) : 0}%"></u></i>`; }).join('');
+      return `${open}<span class="bars">${bars}</span><span class="${mm ? '' : 'dim'}">${mm} mm</span><span class="p ${pop >= 30 ? 'on' : 'dim'}">${pop >= 30 ? ui.drop : ''}${pop}%</span></button>`;
+    }
+    const top = Math.max(35, ...hrs.map(h => h.gust)), y = v => 22 - v / top * 20, line = f => hrs.map((h, i) => `${i ? 'L' : 'M'}${(i / 23 * 92).toFixed(1)} ${y(f(h)).toFixed(1)}`).join('');
+    return `${open}<svg class="spark" viewBox="0 0 92 24"><path d="M0 1H92V23H0Z" fill="#000" opacity=".13"/><path d="M${rise / 24 * 92} 1H${set / 24 * 92}V23H${rise / 24 * 92}Z" fill="#fff" opacity=".13"/><path d="${line(h => h.gust)}L92 23H0Z" fill="#2fa39b" opacity=".5"/><path d="${line(h => h.wind)}" fill="none" stroke="#2ad0d6" stroke-width="2"/>${k ? '' : `<circle cx="${now / 24 * 92}" cy="${y(hrs[Math.floor(now)].wind)}" r="2.5" fill="#fff"/>`}</svg><span class="hi">${Math.min(...hrs.map(h => h.wind))} - ${Math.max(...hrs.map(h => h.wind))} <small>km/h</small></span></button>`;
   }).join('');
 }
 function sunCard(r) {
   const up = r.minutes >= r.sun.rise && r.minutes < r.sun.set;
   const [a, b] = up ? ['sunset', 'sunrise'] : ['sunrise', 'sunset'], at = { sunrise: r.sun.rise, sunset: r.sun.set };
-  // Sun height as a cosine around solar noon, horizon where it crosses sunrise
+  // Sun height as a cosine around solar noon, with the horizon where it crosses sunrise
   const noon = (r.sun.rise + r.sun.set) / 2, y = m => 32 - 26 * Math.cos((m - noon) / 1440 * 2 * Math.PI), hz = y(r.sun.rise);
   const pts = Array.from({ length: 49 }, (_, i) => `${(i / 48 * 150).toFixed(1)} ${y(i * 30).toFixed(1)}`).join('L');
-  return `<div class="card sq">${h2('rise', t[a])}<div class="num">${clock(cfg.lang, at[a], true)}</div>
-    <svg class="arc" viewBox="0 0 150 64"><path d="M${pts}" fill="none" stroke="rgb(0 0 0/.35)" stroke-width="4"/><path d="M0 ${hz}H150" stroke="rgb(255 255 255/.45)"/><circle cx="${r.minutes / 1440 * 150}" cy="${y(r.minutes)}" r="4.5" fill="${up ? '#fff' : '#556'}" stroke="rgb(255 255 255/.7)"/></svg>
+  return `<div class="card sq" data-s="sun">${h2('rise', t[a])}<div class="num">${clock(cfg.lang, at[a], true)}</div>
+    <svg class="arc" viewBox="0 0 150 64"><path d="M${pts}" fill="none" stroke="rgb(255 255 255/.32)" stroke-width="4"/><path d="M0 ${hz}H150" stroke="rgb(255 255 255/.45)"/><circle cx="${r.minutes / 1440 * 150}" cy="${y(r.minutes)}" r="5" fill="${up ? '#fff' : '#667'}" stroke="rgb(255 255 255/.7)"/></svg>
     <p>${t[b]}: ${clock(cfg.lang, at[b], true)}</p></div>`;
 }
-function windCard(c) {
-  const ticks = Array.from({ length: 72 }, (_, i) => `<path d="M0-54V-48" transform="rotate(${i * 5})" opacity="${i % 18 ? .35 : .9}"/>`).join('');
-  const L = t.compass.map((s, i) => { const a = i * Math.PI / 2; return `<text x="${Math.sin(a) * 38}" y="${-Math.cos(a) * 38 + 4}">${s}</text>`; }).join('');
-  return `<div class="card sq">${h2('wind', t.wind)}<svg class="dial" viewBox="-60 -58 120 116" fill="#fff" stroke="none" font-size="12" font-weight="600" text-anchor="middle"><g stroke="#fff">${ticks}</g><g opacity=".7">${L}</g>
-    <g transform="rotate(${c.dir})" stroke="#fff" stroke-width="2.2" fill="none"><path d="M0 54V20M0-20V-50"/><path d="M-5-44L0-54 5-44z" fill="#fff"/><circle cy="52" r="3" fill="#333"/></g><text y="4" font-size="21">${c.wind}</text><text y="15" font-size="10">m/s</text></svg></div>`;
+function windCard(r) {
+  const x = r.hours[0], [n, e, s, w] = t.compass, points = [n, n + e, e, s + e, s, s + w, w, n + w];
+  const ticks = Array.from({ length: 72 }, (_, i) => `<path d="M0-54V-47" transform="rotate(${i * 5})" opacity="${i % 18 ? .3 : .9}"/>`).join('');
+  const letters = t.compass.map((c, i) => { const a = i * Math.PI / 2; return `<text x="${Math.sin(a) * 38}" y="${-Math.cos(a) * 38 + 4}">${c}</text>`; }).join('');
+  return `<div class="card wind" data-s="wind">${h2('wind', t.wind)}<div class="cols"><div class="rows"><p><span>${t.wind}</span><span>${x.wind} km/h</span></p><p><span>${t.gusts}</span><span>${x.gust} km/h</span></p><p><span>${t.direction}</span><span>${x.dir}° ${points[Math.round(x.dir / 45) % 8]}</span></p></div>
+    <svg class="dial" viewBox="-58 -58 116 116" fill="#fff" stroke="none" font-size="11" font-weight="600" text-anchor="middle"><g stroke="#fff">${ticks}</g><g opacity=".75">${letters}</g>
+    <g transform="rotate(${x.dir + 180})" stroke="#fff" stroke-width="2.4" fill="none"><path d="M0 50V21M0-21V-50"/><path d="M-5-43L0-54 5-43z" fill="#fff"/><circle cy="50" r="4" fill="#fff"/></g><text y="3" font-size="19">${x.wind}</text><text y="15" font-size="10">km/h</text></svg></div></div>`;
 }
-function body(c, r) {
-  const uv = c.uv ?? Math.round((c.sky === 'cloudy' ? 2 : 5) * r.day * Math.max(0, Math.sin(Math.PI * (r.minutes - r.sun.rise) / (r.sun.set - r.sun.rise))));
-  const dew = Math.round(r.temp - (100 - c.hum) / 5);
-  return `<div class="card now"><p>${r.text}</p><div class="hours">${r.hours.map((x, i) => `<div><span>${i ? clock(cfg.lang, x.h * 60) : t.now}</span>${weather(x.icon)}<span>${x.temp}°</span></div>`).join('')}</div></div>
-  <div class="card">${h2('calendar', t.forecast)}<div class="days">${dayRows(r)}</div></div>
-  <div class="card">${h2('air', t.air)}<div class="big">${c.aqi} - ${t.airLevels[c.aqi <= 50 ? 0 : c.aqi <= 100 ? 1 : 2]}</div><p style="font-size:16px;margin-top:4px">${t.airText(c.aqi)}</p><div class="scale"><u style="left:${Math.min(97, c.aqi / 2.5)}%"></u></div><div class="more">${t.more}${ui.chev}</div></div>
-  <div class="card">${h2('temp', t.temperature)}<div class="mapbox" style="background-image:url(./maps/${c.id}.jpg);--heat:${heat(r.temp)}"><b>${r.temp}</b></div><div class="more">${t.more}${ui.chev}</div></div>
+function body(r, view) {
+  const c = r.c, uv = r.hours[0].uv, lv = c.aqi <= 50 ? 0 : c.aqi <= 100 ? 1 : 2;
+  const mapped = c.id.startsWith('geo') ? '' : `<div class="card" data-map>${h2('temp', t.temperature)}<div class="mapbox" style="--map:url(${new URL(`./maps/${c.id}.jpg`, document.baseURI)});--heat:${heat(r.temp)}"><b>${r.temp}°<small>${r.days[0].lo}<em>${r.days[0].hi}</em></small></b><span>${r.name}</span></div></div>`;
+  return `<div class="card hl" data-s="cond"><h3>${t.highlights}</h3>${highlights(r).map(([i, x]) => `<p>${i === 'temp' || i === 'wind' ? `<span class="wi">${ui[i]}</span>` : weather(i)}<span>${x}</span></p>`).join('')}<small>${t.based}</small></div>
+  <div class="card hourly"><div class="ttl"><div><h3>${t.views[view][0]}</h3><small>${t.views[view][1]}</small></div><div class="seg">${Object.entries(VIEWS).map(([v, i]) => `<button data-v="${v}" class="${v === view ? 'on' : ''}" aria-label="${t.views[v][0]}">${ui[i]}</button>`).join('')}</div></div><div class="hours ${view}" data-s="${view}">${hourRow(r, view)}</div></div>
+  <div class="card days">${dayRows(r, view)}</div>${mapped}
+  <div class="card" data-s="aqi">${h2('air', t.air)}<div class="num">${c.aqi}</div><div class="sub">${t.airLevels[lv]}</div><div class="scale"><u style="left:${Math.min(97, c.aqi / 3)}%"></u></div><p class="tx">${t.airText(c.aqi)}</p></div>
+  ${windCard(r)}
   <div class="grid">
-    <div class="card sq">${h2('uv', t.uv)}<div class="num">${uv}</div><div class="sub">${t.uvLevels[uv < 3 ? 0 : uv < 6 ? 1 : 2]}</div><div class="scale uvs"><u style="left:${Math.max(3, uv * 9)}%"></u></div><p>${uv < 3 ? t.uvText : t.uvDay}</p></div>
-    ${sunCard(r)}${windCard(c)}
-    <div class="card sq">${h2('drop', t.rainfall)}<div class="num">${c.fell ?? (RAINY.includes(c.now[0]) ? 2 : 0)} mm</div><div class="sub">${t.last24}</div><p>${t.next24(c.rain)}</p></div>
-    <div class="card sq">${h2('temp', t.feels)}<div class="num">${r.temp}°</div><p>${t.feelsText}</p></div>
-    <div class="card sq">${h2('hum', t.humidity)}<div class="num">${c.hum}%</div><p>${t.dew(dew)}</p></div>
-  </div><div class="peek"></div><div class="under"></div>`;
+    <div class="card sq" data-s="uv">${h2('uv', t.uv)}<div class="num">${uv}</div><div class="sub">${t.uvLevels[uv < 3 ? 0 : uv < 6 ? 1 : 2]}</div><div class="scale uvs"><u style="left:${Math.max(3, Math.min(97, uv * 9))}%"></u></div><p>${uv < 3 ? t.uvText : t.uvDay}</p></div>
+    ${sunCard(r)}
+    <div class="card sq" data-s="feels">${h2('temp', t.feels)}<div class="num">${r.feels}°</div><p>${Math.abs(r.feels - r.temp) < 3 ? t.feelsText : t.feelsMore[r.feels > r.temp ? 0 : 1]}</p></div>
+    <div class="card sq" data-s="hum">${h2('hum', t.humidity)}<div class="num">${r.hours[0].hum}%</div><p>${t.dew(r.dew)}</p></div>
+    <div class="card sq" data-s="rain">${h2('drop', t.rainfall)}<div class="num">${c.fell ?? 0} mm</div><div class="sub">${t.last24}</div><p>${t.next24(c.rain)}</p></div>
+    <div class="card sq" data-s="vis">${h2('eye', t.vis)}<div class="num">${r.vis} km</div><p>${t.visText[r.vis >= 20 ? 0 : r.vis >= 8 ? 1 : 2]}</p></div>
+  </div><div class="foot"><p class="peek"></p><button data-s="about">${t.about}</button></div>`;
 }
 
 /* ---------- Pager ---------- */
@@ -128,50 +190,54 @@ seat();
 const pages = cities.map(c => {
   const el = document.createElement('article');
   el.className = 'page';
-  el.innerHTML = '<div class="head"><h1></h1><div class="t"></div><div class="c"></div><div class="r"></div><div class="mini"></div></div><div class="scroll"></div>';
+  el.innerHTML = '<div class="head"><div class="mine"></div><h1></h1><div class="t"></div><div class="c"></div><div class="r"></div><div class="mini"></div></div><div class="scroll"></div>';
   pager.append(el);
-  const p = { c, el, scroll: el.querySelector('.scroll'), h: Object.fromEntries(['h1', '.t', '.c', '.r', '.mini'].map(k => [k, el.querySelector(k)])) };
+  const p = { c, el, view: 'cond', scroll: el.querySelector('.scroll'), h: Object.fromEntries(['h1', '.mine', '.t', '.c', '.r', '.mini'].map(k => [k, el.querySelector(k)])) };
   wireVertical(p);
   return p;
 });
 
 function render(p) {
-  const r = p.r = report(p.c), keep = p.scroll.scrollTop, hs = p.scroll.querySelector('.hours')?.scrollLeft || 0;
+  const r = p.r = report(p.c), keep = p.scroll.scrollTop, hs = p.scroll.querySelector('.hours')?.scrollLeft || 0, was = p.scroll.querySelector('.hours')?.dataset.s;
+  p.h['.mine'].textContent = p.c.id === HOME.id ? t.mine : '';
   p.h.h1.textContent = r.name;
   p.h['.t'].innerHTML = `${r.temp}<i>°</i>`;
   p.h['.c'].textContent = r.cond;
   p.h['.r'].innerHTML = `<span>${t.hi}:${r.days[0].hi}°</span><span>${t.lo}:${r.days[0].lo}°</span>`;
-  p.h['.mini'].textContent = `${r.temp}°  |  ${r.cond}`;
-  p.el.style.setProperty('--card', r.day > .5 ? (['cloudy', 'rain', 'snow', 'fog'].includes(r.c.sky) ? 'rgb(45 52 62 / .42)' : 'rgb(34 72 150 / .42)') : 'rgb(50 60 85 / .34)');
-  p.scroll.innerHTML = body(r.c, r);
-  p.scroll.scrollTop = keep; p.scroll.querySelector('.hours').scrollLeft = hs;
+  p.h['.mini'].innerHTML = `${r.temp}°<i></i>${r.cond}`;
+  const grey = ['cloudy', 'rain', 'snow', 'fog'].includes(r.c.sky);
+  p.el.style.setProperty('--card', r.day > .5 ? (grey ? 'rgb(58 72 92 / .42)' : 'rgb(24 84 168 / .40)') : 'rgb(70 84 120 / .28)');
+  p.el.style.setProperty('--soft', r.day > .5 && !grey ? '#a9d6ff' : 'rgb(235 240 255 / .6)');
+  p.scroll.innerHTML = body(r, p.view);
+  p.scroll.scrollTop = keep; if (was === p.view) p.scroll.querySelector('.hours').scrollLeft = hs;
   peek(p);
 }
-const peek = p => { p.scroll.querySelector('.peek').textContent = trick.lockedCity ? named(trick.lockedCity)[0] : ''; };
+/** The small print names this city, or after the lock, on every page, the spectator's city. */
+const peek = p => { p.scroll.querySelector('.peek').textContent = t.data.replace('{city}', named(trick.lockedCity || p.c.id)[0]); };
 const renderAll = () => { pages.forEach((p, i) => { p.c = cities[i]; render(p); }); dots(); };
 
-/** Collapse the header on scroll, and hide the peek again once the finger lifts. */
+/** Collapse the header on scroll, and answer every tap. */
+let enteredAt = 0;
 function wireVertical(p) {
   const s = p.scroll, fade = (k, a, b) => { p.h[k].style.opacity = Math.max(0, Math.min(1, 1 - (s.scrollTop - a) / (b - a))); };
-  let touching = false, timer;
-  const settle = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const rest = s.scrollHeight - s.clientHeight - 106;      // peek height + its margin
-      if (!touching && rest > 0 && s.scrollTop > rest + 1) s.scrollTo({ top: rest, behavior: 'smooth' });
-    }, 90);
-  };
   s.addEventListener('scroll', () => {
-    fade('.r', 5, 40); fade('.c', 30, 65); fade('.t', 62, 135);
-    p.h['.mini'].style.opacity = Math.max(0, Math.min(1, (s.scrollTop - 150) / 40));
-    p.h.h1.style.transform = p.h['.mini'].style.transform = `translateY(${-Math.min(38, Math.max(0, s.scrollTop) * .3)}px)`;
-    settle();
+    fade('.r', 0, 30); fade('.c', 22, 52); fade('.t', 55, 125);
+    p.h['.mini'].style.opacity = Math.max(0, Math.min(1, (s.scrollTop - 118) / 28));
+    const lift = `translateY(${-Math.min(28, Math.max(0, s.scrollTop) * .22)}px)`;
+    for (const k of ['.mine', 'h1', '.mini']) p.h[k].style.transform = lift;
   }, { passive: true });
-  s.addEventListener('touchstart', () => { touching = true; clearTimeout(timer); }, { passive: true });
-  for (const e of ['touchend', 'touchcancel']) s.addEventListener(e, () => { touching = false; settle(); }, { passive: true });
   s.addEventListener('click', e => {
-    const row = e.target.closest('.day');
-    if (row && p === pages[0] && trick.force(+row.dataset.wd, p.c.id)) renderAll();
+    const x = e.target.closest('[data-v],[data-k],[data-s],[data-map]');
+    if (!x) return;
+    if (x.dataset.v) { p.view = x.dataset.v; return render(p); }
+    if ('map' in x.dataset) return openMap();
+    if (x.dataset.k) {
+      // On Barcelona a day tap enters the day, and can correct a slip for a few seconds. After that rows open like any other.
+      const entering = trick.phase === 'idle' || Date.now() - enteredAt < 4000;
+      if (p === pages[0] && entering && trick.force(+x.dataset.wd, p.c.id)) { if (Date.now() - enteredAt >= 4000) enteredAt = Date.now(); return renderAll(); }
+      return sheet.open(p.view, p.r, +x.dataset.k, t, cfg.lang);
+    }
+    sheet.open(x.dataset.s, p.r, 0, t, cfg.lang);
   });
 }
 
@@ -211,9 +277,7 @@ function frame(ms) {
   wanted = false; last = ms;
   const p = skyNow();
   sky.draw(p, performance.now() / 1000 + 40);
-  const b = p.slice(3, 6).map(v => Math.round(v * 255 * .86 + 8));
-  $('#bar').style.setProperty('--barbg', `rgb(${b.join(' ')} / .93)`);
-  behind(`rgb(${b.join(' ')})`);
+  behind(`rgb(${p.slice(3, 6).map(v => Math.round(v * 255)).join(' ')})`);
 }
 
 /* ---------- The clock behind the trick ---------- */
@@ -229,7 +293,8 @@ document.addEventListener('visibilitychange', () => { beat(); if (!document.hidd
 /* ---------- Live weather ---------- */
 let fresh = null, asking = false, tried = 0;
 const calm = () => trick.phase === 'idle' && !moving;
-function useLive(data) { live = data; fresh = null; write('live', data); seat(); }
+try { localStorage.removeItem(`${ID}:live`); } catch { /* the first format */ }
+function useLive(data) { live = data; fresh = null; write('live2', data); seat(); }
 const wish = () => `${cfg.lo}/${cfg.hi}`, unfit = () => live?.wish !== wish();
 /** New numbers only appear between performances. A forecast that changed mid-trick would give it away. */
 async function refresh(force = false) {
@@ -256,8 +321,15 @@ setInterval(() => { if (calm() && cities !== CITIES && !cities.every(alive)) { s
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 
 /* ---------- Screens ---------- */
-function show(name) { open = name; for (const s of ['list', 'settings']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list')); if (name) behind('#000'); requestDraw(); beat(); }
-function restart() { trick.reset(); if (fresh) useLive(fresh); renderAll(); pages.forEach(p => { p.scroll.scrollTop = 0; }); goTo(0); }
+const sheet = createSheet($('#sheet'), { menu });
+const map = createMap($('#map'), { close: () => show(null), pick: id => { goTo(ids.indexOf(id)); show(null); }, menu });
+$('#map').addEventListener('click', e => map.act(e));
+function openMap() {
+  map.open(pages.map(p => ({ id: p.c.id, lat: p.c.lat, lon: p.c.lon, name: p.r.name, temp: p.r.temp, lo: p.r.days[0].lo, hi: p.r.days[0].hi })), ids[page], t);
+  show('map');
+}
+function show(name) { open = name; sheet.close(); for (const s of ['list', 'settings', 'map']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list')); if (name) behind('#000'); requestDraw(); beat(); }
+function restart() { trick.reset(); if (fresh) useLive(fresh); renderAll(); pages.forEach(p => { p.view = 'cond'; p.scroll.scrollTop = 0; render(p); }); goTo(0); }
 
 let forcedAt = 0;
 $('#b-list').onclick = () => {
@@ -266,32 +338,67 @@ $('#b-list').onclick = () => {
   if (Date.now() - forcedAt < 1200) return;      // a double tap must not open the list
   openList();
 };
+$('#b-map').onclick = openMap;
 
+const cityCard = (id, r, mine) => `<button class="card-city" data-id="${id}"><canvas width="720" height="212"></canvas><span class="n">${r.name}</span><span class="s">${mine ? t.mine : clock(cfg.lang, r.minutes, true)}</span><span class="d">${r.cond}</span><span class="t">${r.temp}<i>°</i></span><span class="r">${t.hi}:${r.days[0].hi}°&nbsp; ${t.lo}:${r.days[0].lo}°</span></button>`;
 function openList() {
-  const locked = trick.lockedCity, order = trick.order(ids);
-  $('#list').innerHTML = `<div class="scroll"><div class="topline"><button id="b-more" aria-label="More">${ui.more}</button></div><div class="big-title">${t.weather}</div><div class="find">${ui.search}${t.search}</div>
-    ${order.map(id => { const r = pages[ids.indexOf(id)].r; return `<button class="card-city" data-id="${id}"><canvas width="720" height="234"></canvas><span class="n">${r.name}</span><span class="s">${r.country}</span><span class="d">${r.brief}</span><span class="t">${r.temp}<i>°</i></span><span class="r">${t.hi}:${r.days[0].hi}°&nbsp; ${t.lo}:${r.days[0].lo}°</span></button>`; }).join('')}
-    <div class="legal">${t.about}<br>${cfg.live ? `${t.source}<br>` : ''}${t.maps}</div></div>`;
+  const locked = trick.lockedCity, tone = pages[0].r.params.slice(3, 6).map(v => Math.round(v * 255 * .5)).join(' ');
+  $('#list').style.background = `rgb(${tone})`;
+  $('#list').innerHTML = `<div class="scroll"><div class="top"><div class="big-title">${t.weather}</div><button id="b-more" class="glass" aria-label="More">${ui.dots}</button></div>
+    <div class="cards">${trick.order(ids).map(id => cityCard(id, pages[ids.indexOf(id)].r, id === HOME.id)).join('')}</div><div class="found"></div></div>
+    <label class="find glass">${ui.search}<input type="search" placeholder="${t.search}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="cancel" aria-label="Close">${ui.close}</button></label>`;
   document.querySelectorAll('.card-city').forEach(b => {
     const i = ids.indexOf(b.dataset.id), p = pages[i].r.params;
     b.style.background = `rgb(${p.slice(3, 6).map(v => Math.round(v * 255)).join(' ')})`;
     sky.thumb(p, 60 + i * 37, b.querySelector('canvas'));
-    b.onclick = () => {
-      if (locked && b.dataset.id !== locked) return;    // only the third card works, and it resets
-      if (locked) restart(); else goTo(i);
-      show(null);
-    };
+    b.onclick = () => { if (b.dataset.id === locked) restart(); else goTo(i); show(null); };   // their city, always third, also resets
   });
-  $('#b-more').onclick = () => { drawSettings(); show('settings'); };
+  // Tap for an ordinary menu. Hold for the settings, so nobody finds them by accident.
+  const more = $('#b-more'); let hold, held = false;
+  more.onpointerdown = () => { held = false; hold = setTimeout(() => { held = true; expanded = false; drawSettings(); show('settings'); }, 650); };
+  more.onpointerup = more.onpointerleave = more.onpointercancel = () => clearTimeout(hold);
+  more.onclick = () => { if (!held) menu([['refresh', t.refresh], ['about', t.aboutData]], null, k => (k === 'refresh' ? refresh(true) : sheet.open('about', pages[0].r, 0, t, cfg.lang))); };
+  search();
   show('list');
+}
+/** Search works for any place in the world. Results open in a sheet and never touch the trick. */
+function search() {
+  const list = $('#list'), input = list.querySelector('input'), found = list.querySelector('.found');
+  let asked = 0, wait, places = [];
+  const on = v => { list.classList.toggle('searching', v); if (!v) { input.value = ''; input.blur(); found.innerHTML = ''; } };
+  input.onfocus = () => on(true);
+  list.querySelector('.cancel').onclick = e => { e.preventDefault(); on(false); };
+  input.oninput = () => {
+    clearTimeout(wait); const q = input.value.trim(), id = ++asked;
+    if (q.length < 2) { found.innerHTML = ''; return; }
+    wait = setTimeout(async () => {
+      try { places = await findPlaces(q, cfg.lang); } catch { places = null; }
+      if (id === asked) found.innerHTML = places?.length ? places.map((p, i) => `<button data-i="${i}"></button>`).join('') : `<p>${places ? t.noResults : t.offline}</p>`;
+      if (id === asked && places) found.querySelectorAll('button').forEach((b, i) => { b.textContent = [places[i].name, places[i].country].filter(Boolean).join(', '); });
+    }, 280);
+  };
+  input.onkeydown = e => { if (e.key === 'Enter') input.blur(); };
+  found.onclick = async e => {
+    const p = places?.[e.target.closest('button')?.dataset.i]; if (!p) return;
+    input.blur();
+    try {
+      const data = await fetchLive([p]), c = liveCity(p, data, localTime(p.tz));
+      if (c && open === 'list') { const r = report(p, c), safe = document.createElement('i'); safe.textContent = p.name; r.name = safe.innerHTML; sheet.open('cond', r, 0, t, cfg.lang); }
+    } catch { found.innerHTML = `<p>${t.offline}</p>`; }
+  };
 }
 
 /* ---------- Settings ---------- */
+let pressed = null;
+addEventListener('pointerdown', e => { pressed = e.target.closest('button'); }, true);
+/** A small menu that opens from the button that was pressed. */
 function menu(options, value, pick) {
   const m = $('#menu');
   m.innerHTML = `<div class="scroll">${options.map(([v, label, icon]) => `<button class="${v === value ? 'on' : ''}">${label}${icon || ''}</button>`).join('')}</div>`;
   m.hidden = false;
   m.onclick = e => { const b = e.target.closest('button'); m.hidden = true; if (b) pick(options[[...b.parentNode.children].indexOf(b)][0]); };
+  const box = m.firstChild, at = pressed?.isConnected && pressed.getBoundingClientRect();
+  if (at) { box.style.left = `${Math.max(16, Math.min(innerWidth - 16, at.right) - box.offsetWidth)}px`; box.style.top = `${Math.max(16, Math.min(height - box.offsetHeight - 30, at.top))}px`; }
   const on = m.querySelector('.on'); if (on) on.parentNode.scrollTop = on.offsetTop - on.parentNode.offsetTop - 100;
 }
 const choose = (options, key, after) => menu(options, cfg[key], v => { cfg[key] = v; after?.(v); saveCfg(); t = dict(cfg.lang); document.documentElement.lang = cfg.lang; drawSettings(); renderAll(); if (key === 'lo' || key === 'hi') refresh(true); });
@@ -309,7 +416,7 @@ function drawSettings() {
   el.innerHTML = `<div class="scroll"><button class="backlink" data-k="back">${ui.back}${t.back}</button><div class="big-title">${t.settings}</div>
     <div class="group">${row('lang', 'globe', t.language, t.lang)}${row('today', 'calendar', t.today, cfg.today === null ? t.auto : t.days[cfg.today])}${row('values', 'temp', t.values, expanded ? '' : `${cfg.lo}° / ${cfg.hi}°`)}
       ${expanded ? row('lo', '', t.min, `${cfg.lo}°`, 'sub') + row('hi', '', t.max, `${cfg.hi}°`, 'sub') : ''}${row('icon', 'cloudr', t.icon, weather(cfg.icon))}${row('lock', 'timer', t.lock, t.seconds(cfg.lock))}</div>
-    <div class="group"><button data-k="live"><span class="ic">${ui.cloudr}</span><span class="lb">${t.live}</span><span class="sw ${cfg.live ? 'on' : ''}"></span></button>${row('suggest', 'temp', t.suggested, `${tip.lo}° / ${tip.hi}°`)}</div><div class="note">${t.based.replace('{home}', named(HOME.id)[0])}${note ? `<br>${note}` : ''}</div>
+    <div class="group"><button data-k="live"><span class="ic">${ui.cloudr}</span><span class="lb">${t.live}</span><span class="sw ${cfg.live ? 'on' : ''}"></span></button>${row('suggest', 'temp', t.suggested, `${tip.lo}° / ${tip.hi}°`)}</div><div class="note">${t.fromHome.replace('{home}', named(HOME.id)[0])}${note ? `<br>${note}` : ''}</div>
     <button class="resetb" data-k="reset">${t.reset}</button></div>`;
   el.firstChild.scrollTop = top;
 }
@@ -336,7 +443,7 @@ $('#dots').innerHTML = ids.map((_, i) => `<i>${i ? '' : ui.loc}</i>`).join('');
 document.documentElement.lang = cfg.lang;
 renderAll(); fit(); dots();
 goTo(trick.lockedCity ? ids.indexOf(trick.lockedCity) : 0);
-addEventListener('resize', () => { fit(); goTo(page); });
+addEventListener('resize', () => { if (document.activeElement?.tagName === 'INPUT') return; fit(); goTo(page); map.redraw(); });
 addEventListener('pageshow', () => { fit(); requestDraw(); });
 document.addEventListener('gesturestart', e => e.preventDefault());
 requestAnimationFrame(frame);

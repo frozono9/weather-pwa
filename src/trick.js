@@ -57,7 +57,8 @@ export function createTrick({ home = 'barcelona', now = Date.now, lockMs = () =>
       const applies = city !== home && (s.phase === 'forced' || (s.phase === 'locked' && s.city === city));
       if (!applies) return base;
       const at = (s.day - todayIndex + 7) % 7;
-      return base.map((d, i) => (i === at ? { ...d, ...forceDay } : d));
+      // When the named day is today, the row says "Today", so the one a week on must match too
+      return base.map((d, i) => (i === at || (at === 0 && i === 7) ? { ...d, ...forceDay } : d));
     },
 
     /** City list order: the locked city always sits third. */

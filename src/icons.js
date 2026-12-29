@@ -42,4 +42,14 @@ export const ui = {
   globe: L('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>'),
   cloudr: L('<path d="M7 15a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5 1A3.6 3.6 0 0 1 17 15zM8 18l-1 2M12 18l-1 2M16 18l-1 2"/>'),
   timer: L('<circle cx="12" cy="13" r="8"/><path d="M12 9v4.5l2.5 1.5M10 2.5h4"/>'),
+  dots: L('<path stroke-width="3" d="M5.5 12h.01M12 12h.01M18.5 12h.01"/>'),
+  close: L('<path stroke-width="2.2" d="M6 6l12 12M18 6L6 18"/>'),
+  updown: L('<path stroke-width="2.2" d="M8 9.5L12 5.5l4 4M8 14.5l4 4 4-4"/>'),
+  layers: L('<path d="M12 4l9 4.5-9 4.5-9-4.5zM3.5 12.5L12 17l8.5-4.5M3.5 16L12 20.5 20.5 16"/>'),
+  eye: L('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>'),
+  info: L('<circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path stroke-width="2.3" d="M12 7.8h.01"/>'),
+  clouds: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 18.5a4.5 4.5 0 0 1-.4-9 6 6 0 0 1 11.3 1.3A3.9 3.9 0 0 1 17.5 18.5z"/><path opacity=".7" d="M17 6.5a4 4 0 0 1 5.5 4.7 4 4 0 0 1-1.3 2 5.5 5.5 0 0 0-2.7-3.5A7 7 0 0 0 15.5 7z"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-5l-4.5 3.8V17H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zm5 2.8v4.7h2V6.8zm0 6v2h2v-2z"/></svg>',
 };
+/** Yellow half sun with an arrow, for sunrise and sunset in the hourly row. */
+export const horizon = up => `<svg class="wi" viewBox="0 0 32 32" fill="none" stroke="#ffd53d" stroke-width="2" stroke-linecap="round"><path d="M9.5 22a6.5 6.5 0 0 1 13 0z" fill="#ffd53d" stroke="none"/><path d="M5.5 21.5l-2-.3M26.5 21.5l2-.3M8 15.5l-1.6-1.3M24 15.5l1.6-1.3"/><path stroke="#fff" d="M4 25.5h24M16 5v6.5M${up ? '13.5 7.5L16 5l2.5 2.5' : '13.5 9L16 11.5 18.5 9'}"/></svg>`;

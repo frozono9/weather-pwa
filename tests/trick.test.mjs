@@ -16,12 +16,12 @@ test('idle: nothing is forced', () => {
   for (const c of CITIES) assert.equal(shown(t, c.id), c.days);
 });
 
-test('forcing a day changes only its first occurrence, in every city but home', () => {
+test('forcing a day changes only its first occurrence (and next week when it is today), in every city but home', () => {
   for (let day = 0; day < 7; day++) for (let today = 0; today < 7; today++) {
     const { t } = rig(); t.show('barcelona'); t.force(day, 'barcelona');
     for (const c of CITIES) {
       const d = shown(t, c.id, today), at = (day - today + 7) % 7;
-      d.forEach((x, i) => assert.deepEqual(x, i === at && c.id !== 'barcelona' ? F : c.days[i]));
+      d.forEach((x, i) => assert.deepEqual(x, (i === at || (at === 0 && i === 7)) && c.id !== 'barcelona' ? F : c.days[i]));
     }
   }
 });

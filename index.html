@@ -21,14 +21,16 @@
   <canvas id="sky"></canvas>
   <div id="pager"></div>
   <nav id="bar">
-    <button id="b-map" aria-label="Map"></button>
-    <div id="dots"></div>
-    <button id="b-list" aria-label="List"></button>
+    <button id="b-map" class="glass" aria-label="Map"></button>
+    <div id="dots" class="glass"></div>
+    <button id="b-list" class="glass" aria-label="List"></button>
   </nav>
 </main>
 <section id="list" class="screen off"></section>
 <section id="settings" class="screen off"></section>
+<section id="map" class="screen off"></section>
+<div id="sheet" class="screen"></div>
 <div id="menu" hidden></div>
-<script type="module" src="./src/app.js"></script>
+<script type="module" src="./src/app.js" onerror="var n=+sessionStorage.r||0;if(n<4){sessionStorage.r=n+1;setTimeout(function(){location.reload()},300*(n+1))}" onload="sessionStorage.removeItem('r')"></script>
 </body>
 </html>
