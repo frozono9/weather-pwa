@@ -4,10 +4,9 @@ import { createTrick } from '../src/trick.js';
 import { CITIES, sunTimes, tempAt } from '../src/cities.js';
 
 const ids = CITIES.map(c => c.id), F = { icon: 'cs', lo: 19, hi: 26, pop: 0 };
-function rig(saved = null) {
-  let clock = 1e12, store = saved;
-  const make = () => createTrick({ now: () => clock, lockMs: () => 10000, load: () => store, save: s => { store = s; } });
-  return { t: make(), make, wait: ms => { clock += ms; } };
+function rig() {
+  let clock = 1e12;
+  return { t: createTrick({ now: () => clock, lockMs: () => 10000 }), wait: ms => { clock += ms; } };
 }
 const shown = (t, id, today = 0) => t.days(id, CITIES.find(c => c.id === id).days, today, F);
 
@@ -61,12 +60,6 @@ test('the day can be corrected before the phone moves, not after', () => {
   const { t } = rig(); t.show('barcelona');
   assert.ok(t.force(1, 'barcelona')); assert.ok(t.force(2, 'barcelona')); assert.equal(t.day, 2);
   t.show('paris'); assert.equal(t.force(4, 'barcelona'), false); assert.equal(t.day, 2);
-});
-
-test('survives a reload, but not half an hour later', () => {
-  const r = rig(); r.t.show('barcelona'); r.t.force(1, 'barcelona'); r.t.show('paris'); r.wait(10000); r.t.tick();
-  assert.equal(r.make().lockedCity, 'paris');
-  r.wait(31 * 60000); assert.equal(r.make().phase, 'idle');
 });
 
 test('data: ten days per city, and no city already shows the default force', () => {

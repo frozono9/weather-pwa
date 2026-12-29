@@ -8,16 +8,15 @@
  * forced and never locked.
  *
  * The clock only starts once the phone has moved off the city where the day was
- * entered. Otherwise a slow hand-over would lock the performer's own screen. */
-const STALE_MS = 30 * 60 * 1000;
+ * entered. Otherwise a slow hand-over would lock the performer's own screen.
+ *
+ * Nothing is stored: leaving the app ends the trick. */
 
-export function createTrick({ home = 'barcelona', now = Date.now, lockMs = () => 10000, load = () => null, save = () => {} } = {}) {
-  const fresh = () => ({ phase: 'idle', day: null, startCity: null, moved: false, city: null, at: now() });
-  let s = load();
-  if (!s || !['forced', 'locked'].includes(s.phase) || now() - s.at > STALE_MS) s = fresh();
+export function createTrick({ home = 'barcelona', now = Date.now, lockMs = () => 10000 } = {}) {
+  const fresh = () => ({ phase: 'idle', day: null, startCity: null, moved: false, city: null });
+  let s = fresh();
   let current = null;   // city on screen, null while the list or settings covers it
   let since = null;     // when the current dwell started
-  const commit = () => { s.at = now(); save({ ...s }); };
 
   return {
     get phase() { return s.phase; },
@@ -29,7 +28,6 @@ export function createTrick({ home = 'barcelona', now = Date.now, lockMs = () =>
       if (s.phase === 'locked' || (s.phase === 'forced' && s.moved)) return false;
       s = { ...fresh(), phase: 'forced', day, startCity: city };
       since = null;
-      commit();
       return true;
     },
 
@@ -38,7 +36,7 @@ export function createTrick({ home = 'barcelona', now = Date.now, lockMs = () =>
       if (city === current) return;
       current = city;
       since = city === null || city === home ? null : now();
-      if (s.phase === 'forced' && city !== null && city !== s.startCity && !s.moved) { s.moved = true; commit(); }
+      if (s.phase === 'forced' && city !== null && city !== s.startCity && !s.moved) s.moved = true;
     },
 
     /** Call regularly. Returns true at the moment a city gets locked. */
@@ -46,11 +44,10 @@ export function createTrick({ home = 'barcelona', now = Date.now, lockMs = () =>
       if (s.phase !== 'forced' || !s.moved || since === null || now() - since < lockMs()) return false;
       s.phase = 'locked';
       s.city = current;
-      commit();
       return true;
     },
 
-    reset() { s = fresh(); since = null; commit(); },
+    reset() { s = fresh(); since = null; },
 
     /** Ten forecast days for a city, with the force applied where it belongs. */
     days(city, base, todayIndex, forceDay) {

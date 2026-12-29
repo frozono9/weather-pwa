@@ -15,7 +15,7 @@ const write = (k, v) => { try { localStorage.setItem(`${ID}:${k}`, JSON.stringif
 
 const cfg = { lang: 'en', today: null, lo: 19, hi: 26, icon: 'cs', lock: 10, live: true, ...read('settings', {}) };
 const saveCfg = () => write('settings', cfg);
-const trick = createTrick({ lockMs: () => cfg.lock * 1000, load: () => read('trick', null), save: s => write('trick', s) });
+const trick = createTrick({ lockMs: () => cfg.lock * 1000 });
 const byId = Object.fromEntries([HOME, ...POOL].map(c => [c.id, c]));
 let cities = CITIES, ids = CITIES.map(c => c.id);   // the eight on show: Barcelona, then Monday to Sunday
 let t = dict(cfg.lang);
@@ -288,12 +288,27 @@ function beat() {
 setInterval(beat, 200);
 let minute = new Date().getMinutes();
 setInterval(() => { const m = new Date().getMinutes(); if (m !== minute && !moving) { minute = m; renderAll(); } }, 1000);
-document.addEventListener('visibilitychange', () => { beat(); if (!document.hidden) { renderAll(); requestDraw(); } });
+/** Leaving the app is the same as Reset. It happens on the way out, so coming back never shows the old trick. */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { $('#menu').hidden = true; restart(); show(null); } else { awake(); renderAll(); requestDraw(); }
+});
+// The screen going dark also counts as leaving, so keep it lit during a trick, until nobody has touched it for five minutes
+let lit = null, asked = false, touched = Date.now();
+addEventListener('pointerdown', () => { touched = Date.now(); }, true);
+async function awake() {
+  const want = trick.phase !== 'idle' && !document.hidden && Date.now() - touched < 3e5;
+  if (!want) { lit?.release().catch(() => {}); lit = null; return; }
+  if (asked || (lit && !lit.released) || !navigator.wakeLock) return;
+  asked = true;
+  try { lit = await navigator.wakeLock.request('screen'); } catch { /* low battery */ }
+  asked = false;
+}
+setInterval(awake, 1000);
 
 /* ---------- Live weather ---------- */
 let fresh = null, asking = false, tried = 0;
 const calm = () => trick.phase === 'idle' && !moving;
-try { localStorage.removeItem(`${ID}:live`); } catch { /* the first format */ }
+try { for (const k of ['live', 'trick']) localStorage.removeItem(`${ID}:${k}`); } catch { /* older formats */ }
 function useLive(data) { live = data; fresh = null; write('live2', data); seat(); }
 const wish = () => `${cfg.lo}/${cfg.hi}`, unfit = () => live?.wish !== wish();
 /** New numbers only appear between performances. A forecast that changed mid-trick would give it away. */
@@ -329,7 +344,7 @@ function openMap() {
   show('map');
 }
 function show(name) { open = name; sheet.close(); for (const s of ['list', 'settings', 'map']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list')); if (name) behind('#000'); requestDraw(); beat(); }
-function restart() { trick.reset(); if (fresh) useLive(fresh); renderAll(); pages.forEach(p => { p.view = 'cond'; p.scroll.scrollTop = 0; render(p); }); goTo(0); }
+function restart() { trick.reset(); enteredAt = forcedAt = 0; if (fresh) useLive(fresh); renderAll(); pages.forEach(p => { p.view = 'cond'; p.scroll.scrollTop = 0; render(p); }); goTo(0); }
 
 let forcedAt = 0;
 $('#b-list').onclick = () => {
@@ -442,7 +457,7 @@ $('#b-map').innerHTML = ui.map; $('#b-list').innerHTML = ui.list;
 $('#dots').innerHTML = ids.map((_, i) => `<i>${i ? '' : ui.loc}</i>`).join('');
 document.documentElement.lang = cfg.lang;
 renderAll(); fit(); dots();
-goTo(trick.lockedCity ? ids.indexOf(trick.lockedCity) : 0);
+goTo(0);
 addEventListener('resize', () => { if (document.activeElement?.tagName === 'INPUT') return; fit(); goTo(page); map.redraw(); });
 addEventListener('pageshow', () => { fit(); requestDraw(); });
 document.addEventListener('gesturestart', e => e.preventDefault());
