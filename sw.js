@@ -2,7 +2,7 @@
  * is ever fetched or cached. Bump CACHE_VERSION on every deploy. */
 
 const CACHE_PREFIX = 'weather-pwa-';
-const CACHE_VERSION = `${CACHE_PREFIX}v2`;
+const CACHE_VERSION = `${CACHE_PREFIX}v3`;
 const ASSETS = [
   './',
   './index.html',

@@ -164,9 +164,22 @@ pager.addEventListener('scroll', () => {
 function goTo(i) { page = i; pager.scrollTo({ left: i * pager.clientWidth, behavior: 'instant' }); dots(); requestDraw(); }
 function dots() { document.querySelectorAll('#dots i').forEach((d, i) => d.classList.toggle('on', i === page)); }
 
+/* ---------- Full height ----------
+ * As an installed app with a see-through status bar, iOS can report a height that is short by the
+ * status bar and leave an empty strip at the bottom. When the gap is that small, use the whole screen. */
+let height = innerHeight;
+function fit() {
+  const full = innerWidth < innerHeight ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height), gap = full - innerHeight;
+  height = navigator.standalone && gap > 0 && gap <= 70 ? full : innerHeight;
+  document.documentElement.style.setProperty('--h', `${height}px`);
+  sky.resize(height);
+}
+
 /* ---------- Sky ---------- */
 const canvas = $('#sky'), sky = createSky(canvas);
 let last = 0, wanted = true;
+/** The colour behind everything, so no strip of black can show below the toolbar. */
+const behind = c => document.documentElement.style.setProperty('--behind', c);
 const skyNow = () => { const x = position(), i = Math.floor(x), j = Math.min(ids.length - 1, i + 1); return blend(pages[i].r.params, pages[j].r.params, x - i); };
 function requestDraw() { wanted = true; }
 function frame(ms) {
@@ -175,8 +188,9 @@ function frame(ms) {
   wanted = false; last = ms;
   const p = skyNow();
   sky.draw(p, performance.now() / 1000 + 40);
-  const b = p.slice(3, 6).map(v => Math.round(v * 255 * .78 + 6));
+  const b = p.slice(3, 6).map(v => Math.round(v * 255 * .86 + 8));
   $('#bar').style.setProperty('--barbg', `rgb(${b.join(' ')} / .93)`);
+  behind(`rgb(${b.join(' ')})`);
 }
 
 /* ---------- The clock behind the trick ---------- */
@@ -207,7 +221,7 @@ addEventListener('online', () => refresh());
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 
 /* ---------- Screens ---------- */
-function show(name) { open = name; for (const s of ['list', 'settings']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list')); requestDraw(); beat(); }
+function show(name) { open = name; for (const s of ['list', 'settings']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list')); if (name) behind('#000'); requestDraw(); beat(); }
 function restart() { trick.reset(); if (fresh) useLive(fresh); renderAll(); pages.forEach(p => { p.scroll.scrollTop = 0; }); goTo(0); }
 
 let forcedAt = 0;
@@ -281,9 +295,10 @@ $('#settings').onclick = e => {
 $('#b-map').innerHTML = ui.map; $('#b-list').innerHTML = ui.list;
 $('#dots').innerHTML = ids.map((_, i) => `<i>${i ? '' : ui.loc}</i>`).join('');
 document.documentElement.lang = cfg.lang;
-renderAll(); sky.resize(); dots();
+renderAll(); fit(); dots();
 goTo(trick.lockedCity ? ids.indexOf(trick.lockedCity) : 0);
-addEventListener('resize', () => { sky.resize(); goTo(page); });
+addEventListener('resize', () => { fit(); goTo(page); });
+addEventListener('pageshow', () => { fit(); requestDraw(); });
 document.addEventListener('gesturestart', e => e.preventDefault());
 requestAnimationFrame(frame);
 refresh();

@@ -77,9 +77,9 @@ export function createSky(canvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   return {
-    resize() {
+    resize(height) {
       const k = Math.min(devicePixelRatio || 1, 2) * .6;   // clouds are soft: this saves a lot of battery
-      canvas.width = Math.round(innerWidth * k); canvas.height = Math.round(innerHeight * k);
+      canvas.width = Math.round(innerWidth * k); canvas.height = Math.round(height * k);
     },
     draw(p, t) { paint(p, t, canvas.width, canvas.height); },
     /** A still of a scene for the city list. Copied before the browser clears the buffer. */
