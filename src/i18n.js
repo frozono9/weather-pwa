@@ -133,5 +133,5 @@ export function clock(lang, minutes, withMinutes = false, html = true) {
   const m = ((Math.round(minutes) % 1440) + 1440) % 1440, h = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0');
   if (lang !== 'en') return withMinutes ? `${h}:${mm}` : String(h).padStart(2, '0');
   const half = h < 12 ? 'AM' : 'PM', body = `${h % 12 || 12}${withMinutes ? `:${mm}` : ''}`;
-  return body + (html ? `<small>${half}</small>` : half);
+  return body + (html ? `<small>${half}</small>` : withMinutes ? ` ${half}` : half);
 }

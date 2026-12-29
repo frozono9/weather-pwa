@@ -78,7 +78,7 @@ export function createMap(el, { close, pick, menu }) {
       t = words; spots = list.map(s => ({ ...s, at: px(s.lat, s.lon) })); field = null; loading++; tiles = new Map(); touches.clear();
       el.innerHTML = `<div class="land"></div><canvas class="veil"></canvas><div class="pins">${spots.map(s => `<button data-id="${s.id}" class="${s.id === id ? 'main' : ''}"><b>${s.temp}${s.id === id ? '°' : ''}</b>${s.id === id ? `<small>${s.lo}<em>${s.hi}</em></small>` : ''}<span>${s.name}</span></button>`).join('')}</div>
         <button class="glass x" data-do="close" aria-label="Close">${ui.close}</button><div class="legend glass"></div>
-        <div class="tools glass"><button data-do="layers" aria-label="Layers">${ui.layers}</button><button data-do="home" aria-label="My Location">${ui.loc}</button><button data-do="cities" aria-label="Cities">${ui.list}</button></div><div class="credit">© OpenStreetMap</div>`;
+        <div class="tools"><div class="glass"><button data-do="layers" aria-label="Layers">${ui.layers}</button><button data-do="home" aria-label="My Location">${ui.arrow}</button></div><button class="glass" data-do="cities" aria-label="Cities">${ui.list}</button></div><div class="credit">© OpenStreetMap</div>`;
       land = el.querySelector('.land'); veil = el.querySelector('.veil'); pins = el.querySelector('.pins');
       legend(); go(spots.find(s => s.id === id));
     },

@@ -4,13 +4,14 @@ import { HOME, POOL, pick, suggest } from './pool.js';
 import { position as whereAmI, cityAt, mapTiles, near } from './place.js';
 import { createTrick } from './trick.js';
 import { createSky, sceneParams, blend } from './sky.js';
+import { paintCard } from './card.js';
 import { weather, ui, horizon } from './icons.js';
 import { createSheet } from './sheet.js';
 import { createMap } from './map.js';
 import { dict, clock, LANGS } from './i18n.js';
 
 const $ = s => document.querySelector(s);
-const ID = 'weather-pwa', VERSION = '1.5.1';
+const ID = 'weather-pwa', VERSION = '1.5.2';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(`${ID}:${k}`)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(`${ID}:${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
 
@@ -79,11 +80,12 @@ function report(base, extra = null, honest = false) {
     return made.get(k);
   };
   const hours = [...hoursFor(0).slice(lt.hour), ...hoursFor(1)].slice(0, 25), at = hours[0], day = daylight(lt.minutes, sun);
+  const scene = c.sky === 'cloudy' && RAINY.includes(at.icon) ? 'rain' : c.sky;
   const [name, country] = extra ? [c.name, c.country] : named(c.id);
   return {
     c, days, today, hours, hoursFor, forced, sun, day, name, country, date: lt.date, minutes: lt.minutes, temp: at.temp, feels: at.feels, vis: at.vis,
     dew: Math.round(at.temp - (100 - at.hum) / 5), cond: t.sky[c.sky][isDay(lt.minutes) ? 0 : 1],
-    params: sceneParams(c.sky === 'cloudy' && RAINY.includes(at.icon) ? 'rain' : c.sky, day),
+    scene, day, params: sceneParams(scene, day),
   };
 }
 /** Up to three plain sentences about the next five days. */
@@ -100,7 +102,9 @@ function highlights(r) {
   if (swing && Math.abs(swing[0]) >= 3) out.push(['temp', say[swing[0] > 0 ? 'warm' : 'cool'](r.days[swing[1]].hi, on(swing[1]))]);
   const gusts = [0, 1, 2, 3, 4].map(k => [Math.max(...r.hoursFor(k).map(x => x.gust)), k]).sort((a, b) => b[0] - a[0])[0];
   if (gusts[0] >= 50) out.push(['wind', say.gust(gusts[0], on(gusts[1]))]);
-  return out;
+  // As on the iPhone, the card is only there when something is worth saying. A dry spell alone is not.
+  if (wet || next > 0 || later) return out;
+  return gusts[0] >= 50 || (swing && Math.abs(swing[0]) >= 6) ? out.slice(1) : [];
 }
 
 const heat = v => { // temperature to colour, for the bars and the map
@@ -129,7 +133,7 @@ function hourRow(r, view) {
   });
   if (view !== 'wind') return cells.join('');
   // The wind ribbon runs under all the columns
-  const w = cells.length * 54, n = r.hours.length, x = i => i / (n - 1) * w, y = v => 46 - v / top * 40;
+  const w = cells.length * 54.8, n = r.hours.length, x = i => i / (n - 1) * w, y = v => 46 - v / top * 40;
   const line = f => r.hours.map((h, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(f(h)).toFixed(1)}`).join('');
   return `${cells.join('')}<svg class="ribbon" style="width:${w}px" viewBox="0 0 ${w} 46" preserveAspectRatio="none"><path d="${line(h => h.gust)}L${w} 46H0Z" fill="#2fa39b" opacity=".5"/><path d="${line(h => h.wind)}" fill="none" stroke="#2ad0d6" stroke-width="3"/></svg>`;
 }
@@ -170,10 +174,10 @@ function windCard(r) {
     <svg class="dial" viewBox="-58 -58 116 116" fill="#fff" stroke="none" font-size="11" font-weight="600" text-anchor="middle"><g stroke="#fff">${ticks}</g><g opacity=".75">${letters}</g>
     <g transform="rotate(${x.dir + 180})" stroke="#fff" stroke-width="2.4" fill="none"><path d="M0 50V21M0-21V-50"/><path d="M-5-43L0-54 5-43z" fill="#fff"/><circle cy="50" r="4" fill="#fff"/></g><text y="3" font-size="19">${x.wind}</text><text y="15" font-size="10">km/h</text></svg></div></div>`;
 }
-function body(r, view) {
+function body(r, view, news) {
   const c = r.c, uv = r.hours[0].uv, lv = c.aqi <= 50 ? 0 : c.aqi <= 100 ? 1 : 2;
   const image = c.id.startsWith('at') ? mapTiles(c) : `url(${new URL(`./maps/${c.id}.jpg`, document.baseURI)}) center/cover`, mapped = `<div class="card" data-map>${h2('temp', t.temperature)}<div class="mapbox" style="--map:${image};--heat:${heat(r.temp)}"><b>${r.temp}°<small>${r.days[0].lo}<em>${r.days[0].hi}</em></small></b><span>${r.name}</span></div></div>`;
-  return `<div class="card hl" data-s="cond"><h3>${t.highlights}</h3>${highlights(r).map(([i, x]) => `<p>${i === 'temp' || i === 'wind' ? `<span class="wi">${ui[i]}</span>` : weather(i)}<span>${x}</span></p>`).join('')}<small>${t.based}</small></div>
+  return `${news.length ? `<div class="card hl" data-s="cond"><h3>${t.highlights}</h3>${news.map(([i, x]) => `<p>${i === 'temp' || i === 'wind' ? `<span class="wi">${ui[i]}</span>` : weather(i)}<span>${x}</span></p>`).join('')}<small>${t.based}</small></div>` : ''}
   <div class="card hourly"><div class="ttl"><div><h3>${t.views[view][0]}</h3><small>${t.views[view][1]}</small></div><div class="seg">${Object.entries(VIEWS).map(([v, i]) => `<button data-v="${v}" class="${v === view ? 'on' : ''}" aria-label="${t.views[v][0]}">${ui[i]}</button>`).join('')}</div></div><div class="hours ${view}" data-s="${view}">${hourRow(r, view)}</div></div>
   <div class="card days">${dayRows(r, view)}</div>${mapped}
   <div class="card" data-s="aqi">${h2('air', t.air)}<div class="num">${c.aqi}</div><div class="sub">${t.airLevels[lv]}</div><div class="scale"><u style="left:${Math.min(97, c.aqi / 3)}%"></u></div><p class="tx">${t.airText(c.aqi)}</p></div>
@@ -209,10 +213,11 @@ function render(p) {
   p.h['.c'].textContent = r.cond;
   p.h['.r'].innerHTML = `<span>${t.hi}:${r.days[0].hi}°</span><span>${t.lo}:${r.days[0].lo}°</span>`;
   p.h['.mini'].innerHTML = `${r.temp}°<i></i>${r.cond}`;
+  const news = highlights(r); p.el.classList.toggle('plain', !news.length);
   const grey = ['cloudy', 'rain', 'snow', 'fog'].includes(r.c.sky);
-  p.el.style.setProperty('--card', r.day > .5 ? (grey ? 'rgb(58 72 92 / .42)' : 'rgb(24 84 168 / .40)') : 'rgb(70 84 120 / .28)');
-  p.el.style.setProperty('--soft', r.day > .5 && !grey ? '#a9d6ff' : 'rgb(235 240 255 / .6)');
-  p.scroll.innerHTML = body(r, p.view);
+  p.el.style.setProperty('--card', r.day > .5 ? (grey ? 'rgb(58 72 92 / .42)' : 'rgb(5 98 186 / .32)') : 'rgb(70 84 120 / .28)');
+  p.el.style.setProperty('--soft', r.day > .5 && !grey ? '#a6dbff' : 'rgb(235 240 255 / .6)');
+  p.scroll.innerHTML = body(r, p.view, news);
   p.scroll.scrollTop = keep; if (was === p.view) p.scroll.querySelector('.hours').scrollLeft = hs;
   peek(p);
 }
@@ -255,7 +260,7 @@ pager.addEventListener('scroll', () => {
   requestDraw();
 }, { passive: true });
 function goTo(i) { page = i; pager.scrollTo({ left: i * pager.clientWidth, behavior: 'instant' }); dots(); requestDraw(); }
-function dots() { document.querySelectorAll('#dots i').forEach((d, i) => { d.classList.toggle('on', i === page); d.classList.toggle('set', trick.phase === 'forced' && i === (trick.day || 7)); }); }
+function dots() { const r = pages[page].r; $('#dots').classList.toggle('blue-sky', r.day > .5 && !['cloudy', 'rain', 'snow', 'fog'].includes(r.c.sky)); document.querySelectorAll('#dots i').forEach((d, i) => { d.classList.toggle('on', i === page); d.classList.toggle('set', trick.phase === 'forced' && i === (trick.day || 7)); }); }
 
 /* ---------- Full height ----------
  * As an installed app with a see-through status bar, iOS can report a height that is short by the
@@ -371,17 +376,18 @@ $('#b-map').onclick = openMap;
  *  city nobody has opened yet, or seven cards in a row would read the same when the named day is today. */
 const seen = new Set();
 const outside = p => (trick.phase === 'forced' && !seen.has(p.c.id) ? report(p.c, null, true) : p.r);
-const cityCard = (id, r, mine) => `<button class="card-city" data-id="${id}"><canvas width="720" height="212"></canvas><span class="n">${r.name}</span><span class="s">${mine ? t.mine : clock(cfg.lang, r.minutes, true)}</span><span class="d">${r.cond}</span><span class="t">${r.temp}<i>°</i></span><span class="r">${t.hi}:${r.days[0].hi}°&nbsp; ${t.lo}:${r.days[0].lo}°</span></button>`;
+const cityCard = (id, r, mine) => `<button class="card-city${r.day < .5 ? ' night' : ''}" data-id="${id}"><canvas></canvas><span class="n">${r.name}</span><span class="s">${mine ? t.mine : clock(cfg.lang, r.minutes, true, false)}</span><span class="d">${r.cond}</span><span class="t">${r.temp}<i>°</i></span><span class="r">${t.hi}:${r.days[0].hi}°&nbsp; ${t.lo}:${r.days[0].lo}°</span></button>`;
 function openList() {
   const locked = trick.lockedCity, tone = pages[0].r.params.slice(3, 6).map(v => Math.round(v * 255 * .5)).join(' ');
   document.documentElement.style.setProperty('--tone', tone);
   $('#list').innerHTML = `<div class="scroll"><div class="top"><div class="big-title">${t.weather}</div><button id="b-more" class="glass" aria-label="More">${ui.dots}</button></div>
     <div class="cards">${trick.order(ids).map(id => cityCard(id, outside(pages[ids.indexOf(id)]), id === ids[0])).join('')}</div><div class="found"></div></div>
-    <label class="find glass">${ui.search}<input type="search" placeholder="${t.search}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="cancel" aria-label="Close">${ui.close}</button></label>`;
+    <label class="find glass">${ui.search}<input type="search" placeholder="${t.search}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="cancel" aria-label="Close">${ui.close}</button>${ui.mic}</label>`;
+  const k = Math.min(3, devicePixelRatio || 1);
   document.querySelectorAll('.card-city').forEach(b => {
-    const i = ids.indexOf(b.dataset.id), p = outside(pages[i]).params;
-    b.style.background = `rgb(${p.slice(3, 6).map(v => Math.round(v * 255)).join(' ')})`;
-    sky.thumb(p, 60 + i * 37, b.querySelector('canvas'));
+    const i = ids.indexOf(b.dataset.id), r = outside(pages[i]), c = b.querySelector('canvas');
+    c.width = Math.round((innerWidth - 32) * k); c.height = Math.round(103.33 * k);
+    paintCard(c, r.scene, r.day, i + 1, 20 * k);
     b.onclick = () => { if (b.dataset.id === locked) restart(); else goTo(i); show(null); };   // their city, always third, also resets
   });
   // Tap for an ordinary menu. Hold for the settings, so nobody finds them by accident.

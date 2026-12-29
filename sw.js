@@ -2,7 +2,7 @@
  * is ever fetched or cached. Bump CACHE_VERSION on every deploy. */
 
 const CACHE_PREFIX = 'weather-pwa-';
-const CACHE_VERSION = `${CACHE_PREFIX}v9`;
+const CACHE_VERSION = `${CACHE_PREFIX}v10`;
 // Maps of the other cities are kept the first time they are shown
 const ASSETS = [
   './',
@@ -13,6 +13,8 @@ const ASSETS = [
   './src/trick.js',
   './src/cities.js',
   './src/sky.js',
+  './src/card.js',
+  './src/gl.js',
   './src/icons.js',
   './src/i18n.js',
   './src/live.js',
