@@ -73,6 +73,7 @@ small { font-size: .74em; font-weight: 600; letter-spacing: 0; }
 #bar button svg { width: 26px; }
 #dots { display: flex; align-items: center; gap: 9px; }
 #dots i { width: 7px; height: 7px; border-radius: 50%; background: #fff; opacity: .35; }
+#dots i.set { opacity: .62; }
 #dots i.on { opacity: 1; }
 #dots i:first-child { width: 11px; height: 11px; background: none; }
 

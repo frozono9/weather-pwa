@@ -16,12 +16,12 @@ test('idle: nothing is forced', () => {
   for (const c of CITIES) assert.equal(shown(t, c.id), c.days);
 });
 
-test('forcing a day changes only its first occurrence, in every city', () => {
+test('forcing a day changes only its first occurrence, in every city but home', () => {
   for (let day = 0; day < 7; day++) for (let today = 0; today < 7; today++) {
     const { t } = rig(); t.show('barcelona'); t.force(day, 'barcelona');
     for (const c of CITIES) {
       const d = shown(t, c.id, today), at = (day - today + 7) % 7;
-      d.forEach((x, i) => assert.deepEqual(x, i === at ? F : c.days[i]));
+      d.forEach((x, i) => assert.deepEqual(x, i === at && c.id !== 'barcelona' ? F : c.days[i]));
     }
   }
 });
@@ -47,7 +47,7 @@ test('covering the weather pauses the clock', () => {
 });
 
 test('locked: only that city keeps the force, and it is third in the list', () => {
-  for (const id of ids) {
+  for (const id of ids.slice(1)) {
     const { t, wait } = rig(), start = id === 'seoul' ? 'paris' : 'seoul';
     t.show(start); t.force(3, start); t.show(id); wait(10000); t.tick();
     for (const c of CITIES) assert.equal(shown(t, c.id) !== c.days, c.id === id);
@@ -82,4 +82,10 @@ test('sun times and temperature curve are sensible', () => {
   const sf = sunTimes(CITIES[7], new Date('2026-12-21T20:00Z'));
   assert.ok(Math.abs(sf.rise - 442) < 6 && Math.abs(sf.set - 1015) < 6, JSON.stringify(sf));      // 07:22, 16:55
   assert.equal(tempAt({ lo: 19, hi: 26 }, 15), 26); assert.equal(tempAt({ lo: 19, hi: 26 }, 5), 19);
+});
+
+test('home is never forced or locked, and passing through it readies the entry city', () => {
+  const { t, wait } = rig(); t.show('zurich'); t.force(2, 'zurich');
+  t.show('barcelona'); wait(60000); assert.equal(t.tick(), false);
+  t.show('zurich'); wait(10000); assert.equal(t.tick(), true); assert.equal(t.lockedCity, 'zurich');
 });

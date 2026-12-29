@@ -1,14 +1,17 @@
 /* The method, with no DOM in it, so it can be tested on its own.
  *
  *  idle    every city shows its own forecast
- *  forced  a weekday was named: its first occurrence shows the force values in EVERY city
+ *  forced  a weekday was named: its first occurrence shows the force values in every city but home
  *  locked  the spectator stayed on one city for `lockMs`: only that city keeps the force
+ *
+ * Home (Barcelona) always tells the truth: people there know the weather, so it is never
+ * forced and never locked.
  *
  * The clock only starts once the phone has moved off the city where the day was
  * entered. Otherwise a slow hand-over would lock the performer's own screen. */
 const STALE_MS = 30 * 60 * 1000;
 
-export function createTrick({ now = Date.now, lockMs = () => 10000, load = () => null, save = () => {} } = {}) {
+export function createTrick({ home = 'barcelona', now = Date.now, lockMs = () => 10000, load = () => null, save = () => {} } = {}) {
   const fresh = () => ({ phase: 'idle', day: null, startCity: null, moved: false, city: null, at: now() });
   let s = load();
   if (!s || !['forced', 'locked'].includes(s.phase) || now() - s.at > STALE_MS) s = fresh();
@@ -34,7 +37,7 @@ export function createTrick({ now = Date.now, lockMs = () => 10000, load = () =>
     show(city) {
       if (city === current) return;
       current = city;
-      since = city === null ? null : now();
+      since = city === null || city === home ? null : now();
       if (s.phase === 'forced' && city !== null && city !== s.startCity && !s.moved) { s.moved = true; commit(); }
     },
 
@@ -47,11 +50,11 @@ export function createTrick({ now = Date.now, lockMs = () => 10000, load = () =>
       return true;
     },
 
-    reset() { s = fresh(); since = current === null ? null : now(); commit(); },
+    reset() { s = fresh(); since = null; commit(); },
 
     /** Ten forecast days for a city, with the force applied where it belongs. */
     days(city, base, todayIndex, forceDay) {
-      const applies = s.phase === 'forced' || (s.phase === 'locked' && s.city === city);
+      const applies = city !== home && (s.phase === 'forced' || (s.phase === 'locked' && s.city === city));
       if (!applies) return base;
       const at = (s.day - todayIndex + 7) % 7;
       return base.map((d, i) => (i === at ? { ...d, ...forceDay } : d));

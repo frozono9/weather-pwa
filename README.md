@@ -1,6 +1,6 @@
 # Weather PWA
 
-An installable weather app concept: eight cities, live forecasts, and an animated sky that dissolves from one city to the next. Plain static files, no build step, no dependencies. Works offline with the last forecast.
+An installable weather app concept: live forecasts for famous cities, and an animated sky that dissolves from one city to the next. Plain static files, no build step, no dependencies. Works offline with the last forecast.
 
 - `npm run serve`: http://localhost:8080
 - `npm test`: tests, no dependencies

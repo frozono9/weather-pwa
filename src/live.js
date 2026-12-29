@@ -1,5 +1,5 @@
 /* Real forecasts from Open-Meteo (free, no key). Only the fixed coordinates of the
- * eight cities are sent. Sixteen days are kept, so it stays right for about six days offline. */
+ * cities are sent. Sixteen days are kept, so it stays right for about six days offline. */
 const API = 'https://api.open-meteo.com/v1/forecast', AIR = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 
 /** WMO weather code to icon, daytime version. */
@@ -37,7 +37,7 @@ export async function fetchLive(cities, get = fetch) {
       dates: d.time,
       days: d.time.map((_, k) => ({ icon: dayIcon(h.weather_code.slice(k * 24, k * 24 + 24)), lo: Math.round(d.temperature_2m_min[k]), hi: Math.round(d.temperature_2m_max[k]), pop: Math.round((d.precipitation_probability_max[k] || 0) / 10) * 10 })),
       temp: h.temperature_2m.map(Math.round), code: h.weather_code, wet: h.precipitation.map(x => x || 0), uv: h.uv_index.map(x => Math.round(x || 0)),
-      hum: n.relative_humidity_2m, wind: Math.round(n.wind_speed_10m), dir: (n.wind_direction_10m + 180) % 360, aqi: air?.[i]?.current?.us_aqi ?? c.aqi,
+      hum: n.relative_humidity_2m, wind: Math.round(n.wind_speed_10m), dir: (n.wind_direction_10m + 180) % 360, aqi: air?.[i]?.current?.us_aqi ?? c.aqi ?? 42,
     };
   });
   return out;
@@ -60,9 +60,14 @@ export function liveCity(c, data, { date, hour }) {
   };
 }
 
-/** Force values that fit what the cities show now: the middle low and the middle high. */
-export function suggest(cities) {
-  const mid = a => a.sort((x, y) => x - y)[Math.floor(a.length / 2)];
-  const all = cities.flatMap(c => c.days.slice(0, 7)), lo = mid(all.map(d => d.lo));
-  return { lo, hi: Math.max(lo + 3, mid(all.map(d => d.hi))) };
+/** Ten days of lows and highs for the whole pool, to choose the cities from. */
+export async function fetchPool(pool, get = fetch) {
+  const r = await get(`${API}?latitude=${pool.map(c => c.lat).join()}&longitude=${pool.map(c => c.lon).join()}&timezone=auto&forecast_days=10&daily=temperature_2m_max,temperature_2m_min`, { cache: 'no-store', referrerPolicy: 'no-referrer', credentials: 'omit' });
+  if (!r.ok) throw new Error(`weather ${r.status}`);
+  const j = await r.json(), out = {};
+  pool.forEach((c, i) => {
+    const d = j[i].daily, days = d.time.map((_, k) => ({ lo: d.temperature_2m_min[k], hi: d.temperature_2m_max[k] })).filter(x => x.lo != null && x.hi != null);
+    if (days.length >= 7) out[c.id] = days;
+  });
+  return out;
 }

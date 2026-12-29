@@ -1,5 +1,6 @@
 import { CITIES, localTime, sunTimes, daylight, tempAt } from './cities.js';
-import { fetchLive, liveCity, suggest } from './live.js';
+import { fetchLive, fetchPool, liveCity } from './live.js';
+import { HOME, POOL, pick, suggest } from './pool.js';
 import { createTrick } from './trick.js';
 import { createSky, sceneParams, blend } from './sky.js';
 import { weather, ui } from './icons.js';
@@ -13,15 +14,36 @@ const write = (k, v) => { try { localStorage.setItem(`${ID}:${k}`, JSON.stringif
 const cfg = { lang: 'en', today: null, lo: 19, hi: 26, icon: 'cs', lock: 10, live: true, ...read('settings', {}) };
 const saveCfg = () => write('settings', cfg);
 const trick = createTrick({ lockMs: () => cfg.lock * 1000, load: () => read('trick', null), save: s => write('trick', s) });
-const byId = Object.fromEntries(CITIES.map(c => [c.id, c]));
-const ids = CITIES.map(c => c.id);
+const byId = Object.fromEntries([HOME, ...POOL].map(c => [c.id, c]));
+let cities = CITIES, ids = CITIES.map(c => c.id);   // the eight on show: Barcelona, then Monday to Sunday
 let t = dict(cfg.lang);
 let page = 0, open = null;      // open = the screen covering the weather, or null
 
 /* ---------- What each city shows ---------- */
 const RAINY = ['lr', 'hr', 'th', 'scr'];
 let live = read('live', null);
-const current = c => (cfg.live && liveCity(c, live, localTime(c.tz))) || c;   // falls back to the built-in forecast
+const alive = c => liveCity(c, live, localTime(c.tz));
+/** Take the chosen cities when their forecasts are good for all eight, else the built-in ones. */
+function seat() {
+  const chosen = cfg.live && live?.ids?.map(id => byId[id]);
+  cities = chosen?.length === 8 && chosen.every(c => c && alive(c)) ? chosen : CITIES;
+  ids = cities.map(c => c.id);
+}
+const lastGood = new Map();
+function current(c) {
+  if (cities === CITIES) return c;
+  const now = alive(c);
+  if (now) lastGood.set(c.id, now);
+  return now || lastGood.get(c.id);   // only runs out if midnight passes mid-trick on the last stored day
+}
+const regions = new Map();
+/** [city, country] in the current language. */
+function named(id) {
+  if (t.cities[id]) return t.cities[id];
+  const { names, cc } = byId[id], key = cfg.lang + cc;
+  if (!regions.has(key)) regions.set(key, new Intl.DisplayNames(cfg.lang, { type: 'region', style: cc === 'HK' ? 'short' : 'long' }).of(cc));
+  return [names[cfg.lang], regions.get(key)];
+}
 function report(base) {
   const c = current(base), lt = localTime(c.tz), sun = sunTimes(c);
   const today = cfg.today ?? lt.weekday;
@@ -43,7 +65,7 @@ function report(base) {
   const day = daylight(lt.minutes, sun);
   return {
     c, days, today, hours, sun, day, minutes: lt.minutes, temp: hours[0].temp,
-    name: t.cities[c.id][0], country: t.cities[c.id][1],
+    name: named(c.id)[0], country: named(c.id)[1],
     cond: t.sky[c.sky][isDay(lt.minutes) ? 0 : 1],
     text: turn ? t.turns(t.kinds[kind(turn.icon)], clock(cfg.lang, turn.h * 60)) : t.stays(t.kinds[first]),
     brief: turn ? t.turns(t.kinds[kind(turn.icon)], clock(cfg.lang, turn.h * 60)) : t.sky[c.sky][isDay(lt.minutes) ? 0 : 1],
@@ -102,7 +124,8 @@ function body(c, r) {
 
 /* ---------- Pager ---------- */
 const pager = $('#pager');
-const pages = CITIES.map(c => {
+seat();
+const pages = cities.map(c => {
   const el = document.createElement('article');
   el.className = 'page';
   el.innerHTML = '<div class="head"><h1></h1><div class="t"></div><div class="c"></div><div class="r"></div><div class="mini"></div></div><div class="scroll"></div>';
@@ -124,8 +147,8 @@ function render(p) {
   p.scroll.scrollTop = keep; p.scroll.querySelector('.hours').scrollLeft = hs;
   peek(p);
 }
-const peek = p => { p.scroll.querySelector('.peek').textContent = trick.lockedCity ? t.cities[trick.lockedCity][0] : ''; };
-const renderAll = () => pages.forEach(render);
+const peek = p => { p.scroll.querySelector('.peek').textContent = trick.lockedCity ? named(trick.lockedCity)[0] : ''; };
+const renderAll = () => { pages.forEach((p, i) => { p.c = cities[i]; render(p); }); dots(); };
 
 /** Collapse the header on scroll, and hide the peek again once the finger lifts. */
 function wireVertical(p) {
@@ -162,7 +185,7 @@ pager.addEventListener('scroll', () => {
   requestDraw();
 }, { passive: true });
 function goTo(i) { page = i; pager.scrollTo({ left: i * pager.clientWidth, behavior: 'instant' }); dots(); requestDraw(); }
-function dots() { document.querySelectorAll('#dots i').forEach((d, i) => d.classList.toggle('on', i === page)); }
+function dots() { document.querySelectorAll('#dots i').forEach((d, i) => { d.classList.toggle('on', i === page); d.classList.toggle('set', trick.phase === 'forced' && i === (trick.day || 7)); }); }
 
 /* ---------- Full height ----------
  * As an installed app with a see-through status bar, iOS can report a height that is short by the
@@ -196,7 +219,7 @@ function frame(ms) {
 /* ---------- The clock behind the trick ---------- */
 function beat() {
   trick.show(open || document.hidden || moving ? null : ids[page]);
-  if (trick.tick()) pages.forEach(p => (p.c.id === trick.lockedCity ? peek(p) : render(p)));
+  if (trick.tick()) { dots(); pages.forEach(p => (p.c.id === trick.lockedCity ? peek(p) : render(p))); }   // the dot dimming again is the sign that a city is locked
 }
 setInterval(beat, 200);
 let minute = new Date().getMinutes();
@@ -206,18 +229,30 @@ document.addEventListener('visibilitychange', () => { beat(); if (!document.hidd
 /* ---------- Live weather ---------- */
 let fresh = null, asking = false, tried = 0;
 const calm = () => trick.phase === 'idle' && !moving;
-function useLive(data) { live = data; fresh = null; write('live', data); }
+function useLive(data) { live = data; fresh = null; write('live', data); seat(); }
+const wish = () => `${cfg.lo}/${cfg.hi}`, unfit = () => live?.wish !== wish();
 /** New numbers only appear between performances. A forecast that changed mid-trick would give it away. */
 async function refresh(force = false) {
   if (!cfg.live || asking || !navigator.onLine) return;
-  if (!force && (trick.phase !== 'idle' || Date.now() - Math.max(live?.at || 0, tried) < (tried > (live?.at || 0) ? 6e4 : 18e5))) return;
+  if (!force && (trick.phase !== 'idle' || Date.now() - tried < 6e4 || (!unfit() && Date.now() - (live?.at || 0) < 18e5))) return;
   asking = true; tried = Date.now();
-  try { fresh = await fetchLive(CITIES); } catch { /* keep what we have */ }
+  try {
+    // Look for better cities twice a day, or at once when the force values change
+    let choice = { ids: live?.ids, off: live?.off, wish: live?.wish, chosen: live?.chosen };
+    if (unfit() || !choice.ids || Date.now() - choice.chosen > 432e5) {
+      const goal = wish(), { ids: seven, off } = pick(await fetchPool(POOL), { lo: cfg.lo, hi: cfg.hi }, live?.ids?.slice(1));
+      choice = { ids: [HOME.id, ...seven], off, wish: goal, chosen: Date.now() };
+    }
+    fresh = { ...await fetchLive(choice.ids.map(id => byId[id])), ...choice };
+  } catch { /* keep what we have */ }
   asking = false; settleLive();
+  if (open === 'settings') drawSettings();
 }
-function settleLive() { if (fresh && calm()) { useLive(fresh); renderAll(); requestDraw(); if (open === 'settings') drawSettings(); } }
+function settleLive() { if (fresh && calm()) { useLive(fresh); renderAll(); requestDraw(); if (open === 'settings') drawSettings(); if (open === 'list') openList(); } }
 setInterval(() => { settleLive(); refresh(); }, 5000);
 addEventListener('online', () => refresh());
+// Stored forecasts can run out while the app stays open
+setInterval(() => { if (calm() && cities !== CITIES && !cities.every(alive)) { seat(); renderAll(); } }, 6e4);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 
 /* ---------- Screens ---------- */
@@ -259,18 +294,22 @@ function menu(options, value, pick) {
   m.onclick = e => { const b = e.target.closest('button'); m.hidden = true; if (b) pick(options[[...b.parentNode.children].indexOf(b)][0]); };
   const on = m.querySelector('.on'); if (on) on.parentNode.scrollTop = on.offsetTop - on.parentNode.offsetTop - 100;
 }
-const choose = (options, key, after) => menu(options, cfg[key], v => { cfg[key] = v; after?.(v); saveCfg(); t = dict(cfg.lang); document.documentElement.lang = cfg.lang; drawSettings(); renderAll(); });
+const choose = (options, key, after) => menu(options, cfg[key], v => { cfg[key] = v; after?.(v); saveCfg(); t = dict(cfg.lang); document.documentElement.lang = cfg.lang; drawSettings(); renderAll(); if (key === 'lo' || key === 'hi') refresh(true); });
 let expanded = false;
 function drawSettings() {
   const row = (id, icon, label, value = '', cls = '') => `<button data-k="${id}" class="${cls}"><span class="ic">${icon ? ui[icon] : ''}</span><span class="lb">${label}</span><span class="vl">${value}</span><span class="chv">${ui.chev}</span></button>`;
-  const seen = CITIES.map(current), tip = suggest(seen), all = seen.flatMap(c => c.days.slice(0, 7)), lows = all.map(d => d.lo), highs = all.map(d => d.hi);
-  const note = t.range.replace('{a}', Math.min(...lows)).replace('{b}', Math.max(...lows)).replace('{c}', Math.min(...highs)).replace('{d}', Math.max(...highs))
-    + (cfg.live && live ? ` ${t.updated}: ${new Date(live.at).toLocaleString(cfg.lang, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.` : '');
+  const tip = suggest(current(cities[0]).days);
+  let note = '';
+  if (cfg.live && unfit() && navigator.onLine) note = t.choosing;
+  else if (cities !== CITIES) {
+    const [worst, off] = Object.entries(live.off).sort((a, b) => b[1] - a[1])[0];
+    note = `${t.fits.replace('{f}', live.wish.replace('/', '° / ') + '°').replace('{list}', ids.slice(1).map(id => named(id)[0]).join(', '))}${off > 5 ? ` ${t.weak.replace('{city}', named(worst)[0]).replace('{n}', Math.round(off))}` : ''} ${t.updated}: ${new Date(live.at).toLocaleString(cfg.lang, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`;
+  }
   const el = $('#settings'), top = el.querySelector('.scroll')?.scrollTop || 0;
   el.innerHTML = `<div class="scroll"><button class="backlink" data-k="back">${ui.back}${t.back}</button><div class="big-title">${t.settings}</div>
-    <div class="group">${row('lang', 'globe', t.language, t.lang)}${row('today', 'calendar', t.today, cfg.today === null ? t.auto : t.days[cfg.today])}${row('values', 'temp', t.values, expanded ? '' : `${cfg.lo}° – ${cfg.hi}°`)}
+    <div class="group">${row('lang', 'globe', t.language, t.lang)}${row('today', 'calendar', t.today, cfg.today === null ? t.auto : t.days[cfg.today])}${row('values', 'temp', t.values, expanded ? '' : `${cfg.lo}° / ${cfg.hi}°`)}
       ${expanded ? row('lo', '', t.min, `${cfg.lo}°`, 'sub') + row('hi', '', t.max, `${cfg.hi}°`, 'sub') : ''}${row('icon', 'cloudr', t.icon, weather(cfg.icon))}${row('lock', 'timer', t.lock, t.seconds(cfg.lock))}</div>
-    <div class="group"><button data-k="live"><span class="ic">${ui.cloudr}</span><span class="lb">${t.live}</span><span class="sw ${cfg.live ? 'on' : ''}"></span></button>${row('suggest', 'temp', t.suggested, `${tip.lo}° – ${tip.hi}°`)}</div><div class="note">${note}</div>
+    <div class="group"><button data-k="live"><span class="ic">${ui.cloudr}</span><span class="lb">${t.live}</span><span class="sw ${cfg.live ? 'on' : ''}"></span></button>${row('suggest', 'temp', t.suggested, `${tip.lo}° / ${tip.hi}°`)}</div><div class="note">${t.based.replace('{home}', named(HOME.id)[0])}${note ? `<br>${note}` : ''}</div>
     <button class="resetb" data-k="reset">${t.reset}</button></div>`;
   el.firstChild.scrollTop = top;
 }
@@ -286,8 +325,8 @@ $('#settings').onclick = e => {
   if (k === 'hi') return choose(degrees(cfg.lo + 1, 48), 'hi');
   if (k === 'icon') return choose(Object.entries(t.icons).map(([i, n]) => [i, n, weather(i)]), 'icon');
   if (k === 'lock') return choose([5, 8, 10, 15, 20].map(n => [n, t.seconds(n)]), 'lock');
-  if (k === 'live') { cfg.live = !cfg.live; saveCfg(); renderAll(); refresh(!live); return drawSettings(); }
-  if (k === 'suggest') { Object.assign(cfg, suggest(CITIES.map(current))); saveCfg(); renderAll(); return drawSettings(); }
+  if (k === 'live') { cfg.live = !cfg.live; saveCfg(); if (trick.phase !== 'idle') trick.reset(); seat(); renderAll(); refresh(true); return drawSettings(); }
+  if (k === 'suggest') { Object.assign(cfg, suggest(current(cities[0]).days)); saveCfg(); renderAll(); refresh(true); return drawSettings(); }
   if (k === 'reset') { restart(); show(null); }
 };
 

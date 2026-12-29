@@ -5,7 +5,7 @@ const root = new URL('../', import.meta.url), sw = readFileSync(new URL('sw.js',
 const assets = [...sw.matchAll(/^ {2}'\.\/(.*)',$/gm)].map(m => m[1]);
 test('every cached file exists, and every app file is cached', () => {
   for (const a of assets) assert.ok(existsSync(new URL(a || 'index.html', root)), a);
-  for (const dir of ['src', 'maps']) for (const f of readdirSync(new URL(dir, root))) assert.ok(assets.includes(`${dir}/${f}`), `${dir}/${f}`);
+  for (const f of readdirSync(new URL('src', root))) assert.ok(assets.includes(`src/${f}`), f);
 });
 test('languages have the same keys', async () => {
   const { LANGS, dict } = await import('../src/i18n.js');

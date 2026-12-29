@@ -14,7 +14,7 @@ const T = {
     about: 'Learn more about weather data and map data', maps: 'Map data © OpenStreetMap contributors',
     settings: 'Settings', back: 'Back', language: 'Language', today: 'Current Day of the Week', values: 'Force Values', min: 'Minimum Temperature', max: 'Maximum Temperature', icon: 'Force Icon', lock: 'Lock City After', seconds: n => `${n} s`, reset: 'Reset',
     icons: { sun: 'Sunny', cs: 'Cloudy Sun', cloud: 'Cloudy', snow: 'Snow', lr: 'Light Rain', hr: 'Heavy Rain', th: 'Thunderstorm', scr: 'Sunny Cloudy Rainy', cm: 'Cloudy Moon' },
-    live: 'Live Weather', updated: 'Updated', suggested: 'Suggested Values', range: 'This week the cities show lows from {a}° to {b}° and highs from {c}° to {d}°.', source: 'Weather data by Open-Meteo.com',
+    live: 'Live Weather', updated: 'Updated', suggested: 'Suggested Values', based: 'Suggested from {home}’s weather.', fits: 'Cities that fit {f}: {list}.', weak: 'The weakest match is {city}, about {n}° off.', choosing: 'Choosing cities that fit…', source: 'Weather data by Open-Meteo.com',
   },
   es: {
     lang: 'Español', weather: 'Tiempo', search: 'Buscar una ciudad o aeropuerto', now: 'Ahora', auto: 'Auto',
@@ -31,7 +31,7 @@ const T = {
     about: 'Más información sobre los datos meteorológicos y de mapas', maps: 'Datos de mapas © colaboradores de OpenStreetMap',
     settings: 'Ajustes', back: 'Atrás', language: 'Idioma', today: 'Día actual de la semana', values: 'Valores forzados', min: 'Temperatura mínima', max: 'Temperatura máxima', icon: 'Icono forzado', lock: 'Fijar ciudad tras', seconds: n => `${n} s`, reset: 'Restablecer',
     icons: { sun: 'Soleado', cs: 'Sol y nubes', cloud: 'Nublado', snow: 'Nieve', lr: 'Lluvia ligera', hr: 'Lluvia intensa', th: 'Tormenta', scr: 'Sol, nubes y lluvia', cm: 'Luna y nubes' },
-    live: 'Tiempo real', updated: 'Actualizado', suggested: 'Valores sugeridos', range: 'Esta semana las ciudades muestran mínimas de {a}° a {b}° y máximas de {c}° a {d}°.', source: 'Datos meteorológicos de Open-Meteo.com',
+    live: 'Tiempo real', updated: 'Actualizado', suggested: 'Valores sugeridos', based: 'Sugeridos según el tiempo en {home}.', fits: 'Ciudades que encajan con {f}: {list}.', weak: 'La que peor encaja es {city}, a unos {n}°.', choosing: 'Eligiendo ciudades que encajen…', source: 'Datos meteorológicos de Open-Meteo.com',
   },
   ca: {
     lang: 'Català', weather: 'Temps', search: 'Cerca una ciutat o un aeroport', now: 'Ara', auto: 'Auto',
@@ -48,7 +48,7 @@ const T = {
     about: 'Més informació sobre les dades meteorològiques i de mapes', maps: 'Dades de mapes © col·laboradors d’OpenStreetMap',
     settings: 'Configuració', back: 'Enrere', language: 'Idioma', today: 'Dia actual de la setmana', values: 'Valors forçats', min: 'Temperatura mínima', max: 'Temperatura màxima', icon: 'Icona forçada', lock: 'Fixa la ciutat després de', seconds: n => `${n} s`, reset: 'Restableix',
     icons: { sun: 'Assolellat', cs: 'Sol i núvols', cloud: 'Ennuvolat', snow: 'Neu', lr: 'Pluja lleugera', hr: 'Pluja intensa', th: 'Tempesta', scr: 'Sol, núvols i pluja', cm: 'Lluna i núvols' },
-    live: 'Temps real', updated: 'Actualitzat', suggested: 'Valors suggerits', range: 'Aquesta setmana les ciutats mostren mínimes de {a}° a {b}° i màximes de {c}° a {d}°.', source: 'Dades meteorològiques d’Open-Meteo.com',
+    live: 'Temps real', updated: 'Actualitzat', suggested: 'Valors suggerits', based: 'Suggerits segons el temps a {home}.', fits: 'Ciutats que encaixen amb {f}: {list}.', weak: 'La que pitjor encaixa és {city}, a uns {n}°.', choosing: 'Triant ciutats que encaixin…', source: 'Dades meteorològiques d’Open-Meteo.com',
   },
 };
 export const LANGS = Object.keys(T);
