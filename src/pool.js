@@ -1,5 +1,5 @@
 /* Famous cities the app can choose from. Each time, the seven whose real forecast
- * sits closest to the force values take the seven places after Barcelona. */
+ * sits closest to the force values take the seven places after home. */
 import { CITIES } from './cities.js';
 
 //  id, latitude, longitude, time zone, country, region, English | Spanish | Catalan (when different)
@@ -66,8 +66,8 @@ export const misfit = (days, f) => days.reduce((s, d) => s + (Math.abs(d.lo - f.
 
 const FITS = 5, WORTH = 1.5;
 /** Choose seven. A city already in place stays there until it no longer fits and something clearly better exists. */
-export function pick(temps, force, before = []) {
-  const off = Object.fromEntries(POOL.filter(c => temps[c.id]).map(c => [c.id, misfit(temps[c.id], force)]));
+export function pick(temps, force, before = [], skip = () => false) {
+  const off = Object.fromEntries(POOL.filter(c => temps[c.id] && !skip(c)).map(c => [c.id, misfit(temps[c.id], force)]));
   const at = Object.fromEntries(POOL.map(c => [c.id, c])), out = Array(7).fill(null);
   before.slice(0, 7).forEach((id, i) => { if (off[id] <= FITS) out[i] = id; });
   // Two per country at most, and a nudge away from filling the list with one region

@@ -4,7 +4,7 @@
  *  forced  a weekday was named: its first occurrence shows the force values in every city but home
  *  locked  the spectator stayed on one city for `lockMs`: only that city keeps the force
  *
- * Home (Barcelona) always tells the truth: people there know the weather, so it is never
+ * Home (the first city) always tells the truth: people there know the weather, so it is never
  * forced and never locked.
  *
  * The clock only starts once the phone has moved off the city where the day was
@@ -12,7 +12,7 @@
  *
  * Nothing is stored: leaving the app ends the trick. */
 
-export function createTrick({ home = 'barcelona', now = Date.now, lockMs = () => 10000 } = {}) {
+export function createTrick({ home = () => 'barcelona', now = Date.now, lockMs = () => 10000 } = {}) {
   const fresh = () => ({ phase: 'idle', day: null, startCity: null, moved: false, city: null });
   let s = fresh();
   let current = null;   // city on screen, null while the list or settings covers it
@@ -35,7 +35,7 @@ export function createTrick({ home = 'barcelona', now = Date.now, lockMs = () =>
     show(city) {
       if (city === current) return;
       current = city;
-      since = city === null || city === home ? null : now();
+      since = city === null || city === home() ? null : now();
       if (s.phase === 'forced' && city !== null && city !== s.startCity && !s.moved) s.moved = true;
     },
 
@@ -51,7 +51,7 @@ export function createTrick({ home = 'barcelona', now = Date.now, lockMs = () =>
 
     /** Ten forecast days for a city, with the force applied where it belongs. */
     days(city, base, todayIndex, forceDay) {
-      const applies = city !== home && (s.phase === 'forced' || (s.phase === 'locked' && s.city === city));
+      const applies = city !== home() && (s.phase === 'forced' || (s.phase === 'locked' && s.city === city));
       if (!applies) return base;
       const at = (s.day - todayIndex + 7) % 7;
       // When the named day is today, the row says "Today", so the one a week on must match too

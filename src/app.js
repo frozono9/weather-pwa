@@ -1,6 +1,7 @@
 import { CITIES, localTime, sunTimes, daylight, tempAt } from './cities.js';
 import { fetchLive, fetchPool, liveCity, findPlaces } from './live.js';
 import { HOME, POOL, pick, suggest } from './pool.js';
+import { position as whereAmI, cityAt, mapTiles, near } from './place.js';
 import { createTrick } from './trick.js';
 import { createSky, sceneParams, blend } from './sky.js';
 import { weather, ui, horizon } from './icons.js';
@@ -13,10 +14,12 @@ const ID = 'weather-pwa';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(`${ID}:${k}`)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(`${ID}:${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
 
-const cfg = { lang: 'en', today: null, lo: 19, hi: 26, icon: 'cs', lock: 10, live: true, ...read('settings', {}) };
+const cfg = { lang: 'en', today: null, lo: 19, hi: 26, icon: 'cs', lock: 10, live: true, here: false, ...read('settings', {}) };
 const saveCfg = () => write('settings', cfg);
-const trick = createTrick({ lockMs: () => cfg.lock * 1000 });
+const trick = createTrick({ home: () => ids[0], lockMs: () => cfg.lock * 1000 });
 const byId = Object.fromEntries([HOME, ...POOL].map(c => [c.id, c]));
+/** The city that should come first: where the phone was last located, or Barcelona. */
+const goal = () => (cfg.here && read('place', null)) || HOME;
 let cities = CITIES, ids = CITIES.map(c => c.id);   // the eight on show: Barcelona, then Monday to Sunday
 let t = dict(cfg.lang);
 let page = 0, open = null;      // open = the screen covering the weather, or null
@@ -24,6 +27,7 @@ let page = 0, open = null;      // open = the screen covering the weather, or nu
 /* ---------- What each city shows ---------- */
 const RAINY = ['lr', 'hr', 'th', 'scr'];
 let live = read('live2', null);
+if (live?.home) byId[live.home.id] = live.home;
 const alive = c => liveCity(c, live, localTime(c.tz));
 /** Take the chosen cities when their forecasts are good for all eight, else the built-in ones. */
 function seat() {
@@ -55,11 +59,11 @@ function invented(c, day, k, h, hourNow) {
   return { icon: (k === 0 && c.now[h - hourNow]) || day.icon, temp: tempAt(day, h), feels: tempAt(day, h), wet: wet ? .3 : 0, pop: day.pop, wind, gust: Math.round(wind * 1.7), dir: c.dir, hum: Math.round(c.hum + 8 * Math.cos(h / 24 * 2 * Math.PI)), uv: Math.round(Math.max(0, 6 * Math.sin(Math.PI * (h - 7) / 13))), vis: wet ? 12 : 24 };
 }
 /** Everything a page, a card or a sheet needs to know about one city. `extra` is a searched place outside the trick. */
-function report(base, extra = null) {
+function report(base, extra = null, honest = false) {
   let c = extra || current(base); const lt = localTime(c.tz), sun = sunTimes(c);
   const today = cfg.today ?? lt.weekday;
   const force = { icon: cfg.icon, lo: cfg.lo, hi: cfg.hi, pop: [...RAINY, 'snow'].includes(cfg.icon) ? 40 : 0 };
-  const days = extra ? c.days : trick.days(c.id, c.days, today, force);
+  const days = extra || honest ? c.days : trick.days(c.id, c.days, today, force);
   const isDay = m => m >= sun.rise && m < sun.set, own = c.days, forced = k => days[k] !== own[k];
   if (forced(0)) c = { ...c, sky: skyOf[cfg.icon] || c.sky };   // the headline agrees with a forced today
   const made = new Map();
@@ -168,7 +172,7 @@ function windCard(r) {
 }
 function body(r, view) {
   const c = r.c, uv = r.hours[0].uv, lv = c.aqi <= 50 ? 0 : c.aqi <= 100 ? 1 : 2;
-  const mapped = c.id.startsWith('geo') ? '' : `<div class="card" data-map>${h2('temp', t.temperature)}<div class="mapbox" style="--map:url(${new URL(`./maps/${c.id}.jpg`, document.baseURI)});--heat:${heat(r.temp)}"><b>${r.temp}°<small>${r.days[0].lo}<em>${r.days[0].hi}</em></small></b><span>${r.name}</span></div></div>`;
+  const image = c.id.startsWith('at') ? mapTiles(c) : `url(${new URL(`./maps/${c.id}.jpg`, document.baseURI)}) center/cover`, mapped = `<div class="card" data-map>${h2('temp', t.temperature)}<div class="mapbox" style="--map:${image};--heat:${heat(r.temp)}"><b>${r.temp}°<small>${r.days[0].lo}<em>${r.days[0].hi}</em></small></b><span>${r.name}</span></div></div>`;
   return `<div class="card hl" data-s="cond"><h3>${t.highlights}</h3>${highlights(r).map(([i, x]) => `<p>${i === 'temp' || i === 'wind' ? `<span class="wi">${ui[i]}</span>` : weather(i)}<span>${x}</span></p>`).join('')}<small>${t.based}</small></div>
   <div class="card hourly"><div class="ttl"><div><h3>${t.views[view][0]}</h3><small>${t.views[view][1]}</small></div><div class="seg">${Object.entries(VIEWS).map(([v, i]) => `<button data-v="${v}" class="${v === view ? 'on' : ''}" aria-label="${t.views[v][0]}">${ui[i]}</button>`).join('')}</div></div><div class="hours ${view}" data-s="${view}">${hourRow(r, view)}</div></div>
   <div class="card days">${dayRows(r, view)}</div>${mapped}
@@ -199,7 +203,7 @@ const pages = cities.map(c => {
 
 function render(p) {
   const r = p.r = report(p.c), keep = p.scroll.scrollTop, hs = p.scroll.querySelector('.hours')?.scrollLeft || 0, was = p.scroll.querySelector('.hours')?.dataset.s;
-  p.h['.mine'].textContent = p.c.id === HOME.id ? t.mine : '';
+  p.h['.mine'].textContent = p.c.id === ids[0] ? t.mine : '';
   p.h.h1.textContent = r.name;
   p.h['.t'].innerHTML = `${r.temp}<i>°</i>`;
   p.h['.c'].textContent = r.cond;
@@ -282,7 +286,9 @@ function frame(ms) {
 
 /* ---------- The clock behind the trick ---------- */
 function beat() {
-  trick.show(open || document.hidden || moving ? null : ids[page]);
+  const on = open || document.hidden || moving ? null : ids[page];
+  trick.show(on);
+  if (on && trick.phase === 'forced') seen.add(on);
   if (trick.tick()) { dots(); pages.forEach(p => (p.c.id === trick.lockedCity ? peek(p) : render(p))); }   // the dot dimming again is the sign that a city is locked
 }
 setInterval(beat, 200);
@@ -309,24 +315,26 @@ setInterval(awake, 1000);
 let fresh = null, asking = false, tried = 0;
 const calm = () => trick.phase === 'idle' && !moving;
 try { for (const k of ['live', 'trick']) localStorage.removeItem(`${ID}:${k}`); } catch { /* older formats */ }
-function useLive(data) { live = data; fresh = null; write('live2', data); seat(); }
-const wish = () => `${cfg.lo}/${cfg.hi}`, unfit = () => live?.wish !== wish();
+function useLive(data) { live = data; byId[data.home.id] = data.home; fresh = null; write('live2', data); seat(); }
+const wish = () => `${cfg.lo}/${cfg.hi}`, unfit = () => live?.wish !== wish() || live.ids[0] !== goal().id;
 /** New numbers only appear between performances. A forecast that changed mid-trick would give it away. */
 async function refresh(force = false) {
   if (!cfg.live || asking || !navigator.onLine) return;
   if (!force && (trick.phase !== 'idle' || Date.now() - tried < 6e4 || (!unfit() && Date.now() - (live?.at || 0) < 18e5))) return;
   asking = true; tried = Date.now();
+  const home = goal(), want = wish() + home.id;
   try {
     // Look for better cities twice a day, or at once when the force values change
-    let choice = { ids: live?.ids, off: live?.off, wish: live?.wish, chosen: live?.chosen };
+    let choice = { ids: live?.ids, off: live?.off, wish: live?.wish, chosen: live?.chosen, home };
     if (unfit() || !choice.ids || Date.now() - choice.chosen > 432e5) {
-      const goal = wish(), { ids: seven, off } = pick(await fetchPool(POOL), { lo: cfg.lo, hi: cfg.hi }, live?.ids?.slice(1));
-      choice = { ids: [HOME.id, ...seven], off, wish: goal, chosen: Date.now() };
+      const aim = wish(), { ids: seven, off } = pick(await fetchPool(POOL), { lo: cfg.lo, hi: cfg.hi }, live?.ids?.slice(1), c => near(c, home, 60));
+      choice = { ids: [home.id, ...seven], off, wish: aim, home, chosen: Date.now() };
     }
-    fresh = { ...await fetchLive(choice.ids.map(id => byId[id])), ...choice };
+    fresh = { ...await fetchLive(choice.ids.map(id => (id === home.id ? home : byId[id]))), ...choice };
   } catch { /* keep what we have */ }
   asking = false; settleLive();
   if (open === 'settings') drawSettings();
+  if (want !== wish() + goal().id) refresh(true);   // something was changed in Settings meanwhile
 }
 function settleLive() { if (fresh && calm()) { useLive(fresh); renderAll(); requestDraw(); if (open === 'settings') drawSettings(); if (open === 'list') openList(); } }
 setInterval(() => { settleLive(); refresh(); }, 5000);
@@ -340,11 +348,11 @@ const sheet = createSheet($('#sheet'), { menu });
 const map = createMap($('#map'), { close: () => show(null), pick: id => { goTo(ids.indexOf(id)); show(null); }, menu });
 $('#map').addEventListener('click', e => map.act(e));
 function openMap() {
-  map.open(pages.map(p => ({ id: p.c.id, lat: p.c.lat, lon: p.c.lon, name: p.r.name, temp: p.r.temp, lo: p.r.days[0].lo, hi: p.r.days[0].hi })), ids[page], t);
+  map.open(pages.map(p => { const r = outside(p); return { id: p.c.id, lat: p.c.lat, lon: p.c.lon, name: r.name, temp: r.temp, lo: r.days[0].lo, hi: r.days[0].hi }; }), ids[page], t);
   show('map');
 }
 function show(name) { open = name; sheet.close(); for (const s of ['list', 'settings', 'map']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list')); if (name) behind('#000'); requestDraw(); beat(); }
-function restart() { trick.reset(); enteredAt = forcedAt = 0; if (fresh) useLive(fresh); renderAll(); pages.forEach(p => { p.view = 'cond'; p.scroll.scrollTop = 0; render(p); }); goTo(0); }
+function restart() { trick.reset(); seen.clear(); enteredAt = forcedAt = 0; if (fresh) useLive(fresh); renderAll(); pages.forEach(p => { p.view = 'cond'; p.scroll.scrollTop = 0; render(p); }); goTo(0); }
 
 let forcedAt = 0;
 $('#b-list').onclick = () => {
@@ -355,22 +363,26 @@ $('#b-list').onclick = () => {
 };
 $('#b-map').onclick = openMap;
 
+/** How a city looks from outside its page. Until one is locked, the list and map keep the real numbers of every
+ *  city nobody has opened yet, or seven cards in a row would read the same when the named day is today. */
+const seen = new Set();
+const outside = p => (trick.phase === 'forced' && !seen.has(p.c.id) ? report(p.c, null, true) : p.r);
 const cityCard = (id, r, mine) => `<button class="card-city" data-id="${id}"><canvas width="720" height="212"></canvas><span class="n">${r.name}</span><span class="s">${mine ? t.mine : clock(cfg.lang, r.minutes, true)}</span><span class="d">${r.cond}</span><span class="t">${r.temp}<i>°</i></span><span class="r">${t.hi}:${r.days[0].hi}°&nbsp; ${t.lo}:${r.days[0].lo}°</span></button>`;
 function openList() {
   const locked = trick.lockedCity, tone = pages[0].r.params.slice(3, 6).map(v => Math.round(v * 255 * .5)).join(' ');
   $('#list').style.background = `rgb(${tone})`;
   $('#list').innerHTML = `<div class="scroll"><div class="top"><div class="big-title">${t.weather}</div><button id="b-more" class="glass" aria-label="More">${ui.dots}</button></div>
-    <div class="cards">${trick.order(ids).map(id => cityCard(id, pages[ids.indexOf(id)].r, id === HOME.id)).join('')}</div><div class="found"></div></div>
+    <div class="cards">${trick.order(ids).map(id => cityCard(id, outside(pages[ids.indexOf(id)]), id === ids[0])).join('')}</div><div class="found"></div></div>
     <label class="find glass">${ui.search}<input type="search" placeholder="${t.search}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button class="cancel" aria-label="Close">${ui.close}</button></label>`;
   document.querySelectorAll('.card-city').forEach(b => {
-    const i = ids.indexOf(b.dataset.id), p = pages[i].r.params;
+    const i = ids.indexOf(b.dataset.id), p = outside(pages[i]).params;
     b.style.background = `rgb(${p.slice(3, 6).map(v => Math.round(v * 255)).join(' ')})`;
     sky.thumb(p, 60 + i * 37, b.querySelector('canvas'));
     b.onclick = () => { if (b.dataset.id === locked) restart(); else goTo(i); show(null); };   // their city, always third, also resets
   });
   // Tap for an ordinary menu. Hold for the settings, so nobody finds them by accident.
   const more = $('#b-more'); let hold, held = false;
-  more.onpointerdown = () => { held = false; hold = setTimeout(() => { held = true; expanded = false; drawSettings(); show('settings'); }, 650); };
+  more.onpointerdown = () => { held = false; hold = setTimeout(() => { held = true; expanded = false; spot = ''; drawSettings(); show('settings'); }, 650); };
   more.onpointerup = more.onpointerleave = more.onpointercancel = () => clearTimeout(hold);
   more.onclick = () => { if (!held) menu([['refresh', t.refresh], ['about', t.aboutData]], null, k => (k === 'refresh' ? refresh(true) : sheet.open('about', pages[0].r, 0, t, cfg.lang))); };
   search();
@@ -431,9 +443,19 @@ function drawSettings() {
   el.innerHTML = `<div class="scroll"><button class="backlink" data-k="back">${ui.back}${t.back}</button><div class="big-title">${t.settings}</div>
     <div class="group">${row('lang', 'globe', t.language, t.lang)}${row('today', 'calendar', t.today, cfg.today === null ? t.auto : t.days[cfg.today])}${row('values', 'temp', t.values, expanded ? '' : `${cfg.lo}° / ${cfg.hi}°`)}
       ${expanded ? row('lo', '', t.min, `${cfg.lo}°`, 'sub') + row('hi', '', t.max, `${cfg.hi}°`, 'sub') : ''}${row('icon', 'cloudr', t.icon, weather(cfg.icon))}${row('lock', 'timer', t.lock, t.seconds(cfg.lock))}</div>
-    <div class="group"><button data-k="live"><span class="ic">${ui.cloudr}</span><span class="lb">${t.live}</span><span class="sw ${cfg.live ? 'on' : ''}"></span></button>${row('suggest', 'temp', t.suggested, `${tip.lo}° / ${tip.hi}°`)}</div><div class="note">${t.fromHome.replace('{home}', named(HOME.id)[0])}${note ? `<br>${note}` : ''}</div>
+    <div class="group"><button data-k="here"><span class="ic">${ui.loc}</span><span class="lb">${t.here}</span><span class="sw ${cfg.here ? 'on' : ''}"></span></button>${cfg.here ? row('update', 'refresh', t.hereNow, nameOf(goal())) : ''}</div>${spot ? `<div class="note">${spot}</div>` : ''}
+    <div class="group"><button data-k="live"><span class="ic">${ui.cloudr}</span><span class="lb">${t.live}</span><span class="sw ${cfg.live ? 'on' : ''}"></span></button>${row('suggest', 'temp', t.suggested, `${tip.lo}° / ${tip.hi}°`)}</div><div class="note">${t.fromHome.replace('{home}', named(ids[0])[0])}${note ? `<br>${note}` : ''}</div>
     <button class="resetb" data-k="reset">${t.reset}</button></div>`;
   el.firstChild.scrollTop = top;
+}
+const nameOf = c => t.cities[c.id]?.[0] || c.names[cfg.lang];
+let spot = '';       // what to say about the location, if anything
+/** Find out where the phone is. Only from a tap, so the permission question can never appear mid-performance. */
+async function locate() {
+  spot = t.finding; drawSettings();
+  try { write('place', await cityAt(await whereAmI())); spot = ''; refresh(true); }
+  catch (e) { spot = e.message === 'denied' ? t.denied : t.lost; if (!read('place', null)) { cfg.here = false; saveCfg(); } }
+  if (open === 'settings') drawSettings();
 }
 const degrees = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => [b - i, `${b - i}°`]);
 $('#settings').onclick = e => {
@@ -447,6 +469,8 @@ $('#settings').onclick = e => {
   if (k === 'hi') return choose(degrees(cfg.lo + 1, 48), 'hi');
   if (k === 'icon') return choose(Object.entries(t.icons).map(([i, n]) => [i, n, weather(i)]), 'icon');
   if (k === 'lock') return choose([5, 8, 10, 15, 20].map(n => [n, t.seconds(n)]), 'lock');
+  if (k === 'here') { cfg.here = !cfg.here; spot = ''; saveCfg(); if (cfg.here) return locate(); refresh(true); return drawSettings(); }
+  if (k === 'update') return locate();
   if (k === 'live') { cfg.live = !cfg.live; saveCfg(); if (trick.phase !== 'idle') trick.reset(); seat(); renderAll(); refresh(true); return drawSettings(); }
   if (k === 'suggest') { Object.assign(cfg, suggest(current(cities[0]).days)); saveCfg(); renderAll(); refresh(true); return drawSettings(); }
   if (k === 'reset') { restart(); show(null); }

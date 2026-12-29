@@ -39,6 +39,7 @@ export const ui = {
   wind: L('<path d="M3 9h11a2.7 2.7 0 1 0-2.5-3.7M3 13h15a2.7 2.7 0 1 1-2.5 3.7M3 17h7"/>'),
   drop: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5S5.5 10 5.5 15a6.5 6.5 0 0 0 13 0c0-5-6.5-12.5-6.5-12.5z"/></svg>',
   hum: L('<path d="M3 7c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 12.5c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>'),
+  refresh: L('<path d="M20 11a8 8 0 10-2.3 6.3M20 4v7h-7"/>'),
   globe: L('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>'),
   cloudr: L('<path d="M7 15a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.5 1A3.6 3.6 0 0 1 17 15zM8 18l-1 2M12 18l-1 2M16 18l-1 2"/>'),
   timer: L('<circle cx="12" cy="13" r="8"/><path d="M12 9v4.5l2.5 1.5M10 2.5h4"/>'),

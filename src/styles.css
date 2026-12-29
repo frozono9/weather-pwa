@@ -82,7 +82,7 @@ small { font-size: .74em; font-weight: 600; letter-spacing: 0; }
 .scale u { position: absolute; top: -2px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #fff; border: 1px solid rgb(0 0 0 / .45); }
 .uvs { background: linear-gradient(90deg, #55d36a, #f4dc3c 30%, #f08b32 50%, #e0353b 72%, #b553e0); margin: 6px 0 7px; }
 .mapbox { position: relative; height: 230px; margin: 0 0 15px; border-radius: 12px; overflow: hidden; background: #ccc; text-align: center; }
-.mapbox::after { content: ""; position: absolute; inset: 0; background: var(--map) center/cover; filter: grayscale(.85) contrast(1.05); }
+.mapbox::after { content: ""; position: absolute; inset: 0; background: var(--map); filter: grayscale(.85) contrast(1.05); }
 .mapbox::before { content: ""; position: absolute; z-index: 1; inset: 0; background: var(--heat); mix-blend-mode: multiply; }
 .mapbox b { position: absolute; z-index: 2; left: 50%; top: 45%; transform: translate(-50%, -50%); display: grid; place-content: center; width: 58px; height: 58px; border-radius: 50%; background: #fff; border: 3px solid var(--heat); color: #111; font-size: 21px; line-height: 22px; box-shadow: 0 2px 8px rgb(0 0 0 / .3); }
 .mapbox small, .pins small { display: block; font-size: 11px; line-height: 12px; color: #2f9fb8; } .mapbox em, .pins em { margin-left: 5px; font-style: normal; color: #ee8a1d; }

@@ -38,7 +38,7 @@ const T = {
     about: 'Learn more about weather data and map data', maps: 'Map data © OpenStreetMap contributors',
     settings: 'Settings', back: 'Back', language: 'Language', today: 'Current Day of the Week', values: 'Force Values', min: 'Minimum Temperature', max: 'Maximum Temperature', icon: 'Force Icon', lock: 'Lock City After', seconds: n => `${n} s`, reset: 'Reset',
     icons: { sun: 'Sunny', cs: 'Cloudy Sun', cloud: 'Cloudy', snow: 'Snow', lr: 'Light Rain', hr: 'Heavy Rain', th: 'Thunderstorm', scr: 'Sunny Cloudy Rainy', cm: 'Cloudy Moon' },
-    live: 'Live Weather', updated: 'Updated', suggested: 'Suggested Values', fromHome: 'Suggested from {home}’s weather.', fits: 'Cities that fit {f}: {list}.', weak: 'The weakest match is {city}, about {n}° off.', choosing: 'Choosing cities that fit…', source: 'Weather data by Open-Meteo.com',
+    here: 'Use My Location', hereNow: 'Update Location', finding: 'Finding your location…', denied: 'Location is off for this app. Turn it on in the iPhone’s Settings: Privacy & Security, Location Services, Safari Websites.', lost: 'Your location couldn’t be found. Try again with a connection.', live: 'Live Weather', updated: 'Updated', suggested: 'Suggested Values', fromHome: 'Suggested from {home}’s weather.', fits: 'Cities that fit {f}: {list}.', weak: 'The weakest match is {city}, about {n}° off.', choosing: 'Choosing cities that fit…', source: 'Weather data by Open-Meteo.com',
   },
   es: {
     full: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
@@ -79,7 +79,7 @@ const T = {
     about: 'Más información sobre los datos meteorológicos y de mapas', maps: 'Datos de mapas © colaboradores de OpenStreetMap',
     settings: 'Ajustes', back: 'Atrás', language: 'Idioma', today: 'Día actual de la semana', values: 'Valores forzados', min: 'Temperatura mínima', max: 'Temperatura máxima', icon: 'Icono forzado', lock: 'Fijar ciudad tras', seconds: n => `${n} s`, reset: 'Restablecer',
     icons: { sun: 'Soleado', cs: 'Sol y nubes', cloud: 'Nublado', snow: 'Nieve', lr: 'Lluvia ligera', hr: 'Lluvia intensa', th: 'Tormenta', scr: 'Sol, nubes y lluvia', cm: 'Luna y nubes' },
-    live: 'Tiempo real', updated: 'Actualizado', suggested: 'Valores sugeridos', fromHome: 'Sugeridos según el tiempo en {home}.', fits: 'Ciudades que encajan con {f}: {list}.', weak: 'La que peor encaja es {city}, a unos {n}°.', choosing: 'Eligiendo ciudades que encajen…', source: 'Datos meteorológicos de Open-Meteo.com',
+    here: 'Usar mi ubicación', hereNow: 'Actualizar ubicación', finding: 'Buscando tu ubicación…', denied: 'La ubicación está desactivada para esta app. Actívala en los Ajustes del iPhone: Privacidad y seguridad, Localización, Sitios web de Safari.', lost: 'No se ha podido encontrar tu ubicación. Prueba otra vez con conexión.', live: 'Tiempo real', updated: 'Actualizado', suggested: 'Valores sugeridos', fromHome: 'Sugeridos según el tiempo en {home}.', fits: 'Ciudades que encajan con {f}: {list}.', weak: 'La que peor encaja es {city}, a unos {n}°.', choosing: 'Eligiendo ciudades que encajen…', source: 'Datos meteorológicos de Open-Meteo.com',
   },
   ca: {
     full: ['Diumenge', 'Dilluns', 'Dimarts', 'Dimecres', 'Dijous', 'Divendres', 'Dissabte'],
@@ -120,7 +120,7 @@ const T = {
     about: 'Més informació sobre les dades meteorològiques i de mapes', maps: 'Dades de mapes © col·laboradors d’OpenStreetMap',
     settings: 'Configuració', back: 'Enrere', language: 'Idioma', today: 'Dia actual de la setmana', values: 'Valors forçats', min: 'Temperatura mínima', max: 'Temperatura màxima', icon: 'Icona forçada', lock: 'Fixa la ciutat després de', seconds: n => `${n} s`, reset: 'Restableix',
     icons: { sun: 'Assolellat', cs: 'Sol i núvols', cloud: 'Ennuvolat', snow: 'Neu', lr: 'Pluja lleugera', hr: 'Pluja intensa', th: 'Tempesta', scr: 'Sol, núvols i pluja', cm: 'Lluna i núvols' },
-    live: 'Temps real', updated: 'Actualitzat', suggested: 'Valors suggerits', fromHome: 'Suggerits segons el temps a {home}.', fits: 'Ciutats que encaixen amb {f}: {list}.', weak: 'La que pitjor encaixa és {city}, a uns {n}°.', choosing: 'Triant ciutats que encaixin…', source: 'Dades meteorològiques d’Open-Meteo.com',
+    here: 'Utilitza la meva ubicació', hereNow: 'Actualitza la ubicació', finding: 'S’està buscant la teva ubicació…', denied: 'La ubicació està desactivada per a aquesta app. Activa-la als Ajustos de l’iPhone: Privacitat i seguretat, Localització, Llocs web de Safari.', lost: 'No s’ha pogut trobar la teva ubicació. Torna-ho a provar amb connexió.', live: 'Temps real', updated: 'Actualitzat', suggested: 'Valors suggerits', fromHome: 'Suggerits segons el temps a {home}.', fits: 'Ciutats que encaixen amb {f}: {list}.', weak: 'La que pitjor encaixa és {city}, a uns {n}°.', choosing: 'Triant ciutats que encaixin…', source: 'Dades meteorològiques d’Open-Meteo.com',
   },
 };
 export const LANGS = Object.keys(T);
