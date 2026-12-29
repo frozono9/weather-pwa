@@ -10,7 +10,7 @@ import { createMap } from './map.js';
 import { dict, clock, LANGS } from './i18n.js';
 
 const $ = s => document.querySelector(s);
-const ID = 'weather-pwa', VERSION = '1.5.0';
+const ID = 'weather-pwa', VERSION = '1.5.1';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(`${ID}:${k}`)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(`${ID}:${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
 
@@ -351,7 +351,11 @@ function openMap() {
   map.open(pages.map(p => { const r = outside(p); return { id: p.c.id, lat: p.c.lat, lon: p.c.lon, name: r.name, temp: r.temp, lo: r.days[0].lo, hi: r.days[0].hi }; }), ids[page], t);
   show('map');
 }
-function show(name) { open = name; sheet.close(); for (const s of ['list', 'settings', 'map']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list')); if (name) behind({ list: 'var(--listbg)', settings: 'var(--page)', map: '#789' }[name]); requestDraw(); beat(); }
+function show(name) {
+  open = name; sheet.close(); void $('#settings').firstElementChild?.offsetHeight;   // so Settings slides in
+  for (const s of ['list', 'settings', 'map']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list'));
+  if (name) behind({ list: 'var(--listbg)', settings: 'var(--page)', map: '#789' }[name]); requestDraw(); beat();
+}
 function restart() { trick.reset(); seen.clear(); enteredAt = forcedAt = 0; if (fresh) useLive(fresh); renderAll(); pages.forEach(p => { p.view = 'cond'; p.scroll.scrollTop = 0; render(p); }); goTo(0); }
 
 let forcedAt = 0;

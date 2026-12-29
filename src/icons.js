@@ -3,9 +3,9 @@ const rays = (cx, cy, r1, r2, n = 8) => Array.from({ length: n }, (_, i) => {
   const a = i * 2 * Math.PI / n, c = Math.cos(a), s = Math.sin(a);
   return `M${(cx + c * r1).toFixed(2)} ${(cy + s * r1).toFixed(2)}L${(cx + c * r2).toFixed(2)} ${(cy + s * r2).toFixed(2)}`;
 }).join('');
-const Y = '#ffd53d', B = '#5ac8fa';
+const B = '#5ac8fa';
 const cloud = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" class="wc" d="M7.2 19.5A5.7 5.7 0 0 1 6.6 8.2 8.2 8.2 0 0 1 22 7.1a6.3 6.3 0 0 1 1.1 12.4z"/>`;
-const sun = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${Y}"/><path d="${rays(x, y, r * 1.45, r * 1.95)}" stroke="${Y}" stroke-width="${r * .34}" stroke-linecap="round"/>`;
+const sun = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" class="wy"/><path d="${rays(x, y, r * 1.45, r * 1.95)}" class="wr" stroke-width="${r * .34}" stroke-linecap="round"/>`;
 const moon = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" class="wm" d="M9.4.6A9.6 9.6 0 1 0 19.4 13 8 8 0 0 1 9.4.6z"/>`;
 const drops = (pts, len, w = 1.6) => `<path stroke="${B}" stroke-width="${w}" stroke-linecap="round" d="${pts.map(([x, y]) => `M${x} ${y}l${-len * .45} ${len}`).join('')}"/>`;
 const W = {
@@ -17,7 +17,7 @@ const W = {
   hr: cloud(1.8, 0, 1) + drops([[9.5, 22.5], [14, 22.5], [18.5, 22.5], [23, 22.5]], 7, 1.7),
   cloud: cloud(1.2, 3.5, 1),
   snow: cloud(1.8, 1, 1) + `<path class="ws" stroke-width="2.6" stroke-linecap="round" d="M9 24.5h.01M15.5 24.5h.01M22 24.5h.01M12.2 28.8h.01M18.8 28.8h.01"/>`,
-  th: cloud(1.8, 1, 1) + `<path fill="${Y}" d="M17.4 18.5l-5.2 6.6h3.5l-1.6 5.6 5.7-7.2h-3.6z"/>`,
+  th: cloud(1.8, 1, 1) + `<path class="wy" d="M17.4 18.5l-5.2 6.6h3.5l-1.6 5.6 5.7-7.2h-3.6z"/>`,
   scr: sun(22, 8.5, 3.9) + cloud(0.5, 3, .92) + drops([[8.5, 24], [14, 24], [19.5, 24]], 4.2, 1.7),
 };
 export const weather = id => `<svg class="wi" viewBox="0 0 32 32" fill="none">${W[id]}</svg>`;

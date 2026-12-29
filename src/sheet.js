@@ -4,12 +4,12 @@ import { clock } from './i18n.js';
 
 const range = a => [Math.min(...a), Math.max(...a)];
 export const KINDS = {
-  cond: { icon: 'cloudr', of: h => h.temp, unit: '°', color: ['#ffb340', '#ffd60a', '#5ac8fa'] },
+  cond: { icon: 'cloudr', of: h => h.temp, unit: '°', color: ['var(--hot)', 'var(--mild)', 'var(--cool)'] },
   rain: { icon: 'drop', of: h => h.pop, unit: '%', span: [0, 100], color: ['#64d2ff', '#40a9ff', '#0a84ff'] },
   wind: { icon: 'wind', of: h => h.wind, also: h => h.gust, unit: ' km/h', floor: 0, color: ['#30e0c8', '#30d5c8', '#20b8c8'] },
-  uv: { icon: 'uv', of: h => h.uv, unit: '', span: [0, 11], color: ['#bf5af2', '#ff9f0a', '#30d158'] },
+  uv: { icon: 'uv', of: h => h.uv, unit: '', span: [0, 11], color: ['#bf5af2', 'var(--hot)', '#30d158'] },
   hum: { icon: 'hum', of: h => h.hum, unit: '%', span: [0, 100], color: ['#40c8e0', '#40c8e0', '#30a0c0'] },
-  feels: { icon: 'temp', of: h => h.feels, unit: '°', color: ['#ffb340', '#ffd60a', '#5ac8fa'] },
+  feels: { icon: 'temp', of: h => h.feels, unit: '°', color: ['var(--hot)', 'var(--mild)', 'var(--cool)'] },
 };
 const W = 344, H = 210, TOP = 34, BOT = 186, RIGHT = 306;
 
@@ -22,7 +22,7 @@ function chart(kind, hours, lang, now) {
   const line = smooth(v), marks = [0, 1, 2, 3, 4].map(i => a + (b - a) * i / 4);
   const [g1, g2] = K.span ? [TOP, BOT] : [y(Math.max(...v)), y(Math.min(...v)) + 1];   // colours follow the values, not the shape of the line
   const small = K.unit.trim() === 'km/h' ? '' : K.unit;
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${g1}" y2="${g2}">${K.color.map((c, i) => `<stop offset="${i / 2}" stop-color="${c}"/>`).join('')}</linearGradient><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${K.color[1]}" stop-opacity=".45"/><stop offset="1" stop-color="${K.color[2]}" stop-opacity=".08"/></linearGradient></defs>
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${g1}" y2="${g2}">${K.color.map((c, i) => `<stop offset="${i / 2}" style="stop-color:${c}"/>`).join('')}</linearGradient><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop style="stop-color:${K.color[1]}" stop-opacity=".45"/><stop offset="1" style="stop-color:${K.color[2]}" stop-opacity=".08"/></linearGradient></defs>
     ${marks.map(m => `<path d="M0 ${y(m)}H${RIGHT}" class="gl"/><text x="${RIGHT + 6}" y="${y(m) + 4}">${Math.round(m)}${small}</text>`).join('')}
     ${[0, 6, 12, 18].map(h => `<path d="M${x(h)} ${TOP - 12}V${BOT}" class="gl d"/><text x="${x(h) + 3}" y="${H - 6}">${clock(lang, h * 60, false, false)}</text>`).join('')}
     ${w ? `<path d="${smooth(w)}L${RIGHT} ${BOT}H0Z" fill="${K.color[0]}" opacity=".22"/>` : ''}
