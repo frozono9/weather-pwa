@@ -11,7 +11,7 @@ import { createMap } from './map.js';
 import { dict, clock, LANGS } from './i18n.js';
 
 const $ = s => document.querySelector(s);
-const ID = 'weather-pwa', VERSION = '1.5.2';
+const ID = 'weather-pwa', VERSION = '1.5.3';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(`${ID}:${k}`)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(`${ID}:${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
 
@@ -52,7 +52,6 @@ function named(id) {
   return [names[cfg.lang], regions.get(key)];
 }
 const nightly = { sun: 'moon', cs: 'cm', scr: 'lr' };
-const skyOf = { sun: 'sunny', cs: 'partlyCloudy', cloud: 'cloudy', lr: 'rain', hr: 'rain', scr: 'rain', th: 'rain', snow: 'snow' };
 const wetKind = i => ({ lr: 'rain', hr: 'rain', scr: 'rain', th: 'storm', snow: 'snow' }[i]);
 /** One hour of the built-in forecast, which only has daily figures. */
 function invented(c, day, k, h, hourNow) {
@@ -61,18 +60,24 @@ function invented(c, day, k, h, hourNow) {
 }
 /** Everything a page, a card or a sheet needs to know about one city. `extra` is a searched place outside the trick. */
 function report(base, extra = null, honest = false) {
-  let c = extra || current(base); const lt = localTime(c.tz), sun = sunTimes(c);
+  const c = extra || current(base), lt = localTime(c.tz), sun = sunTimes(c);
   const today = cfg.today ?? lt.weekday;
   const force = { icon: cfg.icon, lo: cfg.lo, hi: cfg.hi, pop: [...RAINY, 'snow'].includes(cfg.icon) ? 40 : 0 };
   const days = extra || honest ? c.days : trick.days(c.id, c.days, today, force);
   const isDay = m => m >= sun.rise && m < sun.set, own = c.days, forced = k => days[k] !== own[k];
-  if (forced(0)) c = { ...c, sky: skyOf[cfg.icon] || c.sky };   // the headline agrees with a forced today
   const made = new Map();
   const hoursFor = k => {
     if (!made.has(k)) made.set(k, Array.from({ length: 24 }, (_, h) => {
-      const d = days[k], x = c.hour ? c.hour(k, h) : invented(c, d, k, h, lt.hour);
-      // A forced day has to agree with itself in every view, so its hours are redrawn to fit
-      if (forced(k)) Object.assign(x, { icon: d.icon, temp: tempAt(d, h), feels: tempAt(d, h), pop: d.pop, wet: d.pop && h > 10 && h < 18 ? .4 : 0 });
+      const d = days[k], x = c.hour ? c.hour(k, h) : invented(c, k ? d : own[0], k, h, lt.hour);
+      if (forced(k) && !k) {
+        // The weather right now stays real: only the hours around it lean towards the forced low and high
+        const o = own[0], was = Math.max(o.lo, Math.min(o.hi, x.temp)), near = Math.min(1, Math.abs(h - lt.hour) / 4);
+        const fit = d.lo + (was - o.lo) / (o.hi - o.lo || 1) * (d.hi - d.lo);
+        const temp = Math.max(d.lo, Math.min(d.hi, Math.round(was + (fit - was) * near)));
+        Object.assign(x, { temp, feels: x.feels + temp - was });
+        if (h > lt.hour) Object.assign(x, { icon: d.icon, pop: d.pop, wet: d.pop && h > 10 && h < 18 ? .4 : 0 });
+      // Any other forced day has to agree with itself in every view, so its hours are redrawn to fit
+      } else if (forced(k)) Object.assign(x, { icon: d.icon, temp: tempAt(d, h), feels: tempAt(d, h), pop: d.pop, wet: d.pop && h > 10 && h < 18 ? .4 : 0 });
       else x.temp = Math.max(d.lo, Math.min(d.hi, x.temp));
       if (!isDay(k === 0 && h === lt.hour ? lt.minutes : h * 60)) x.icon = nightly[x.icon] ?? x.icon;
       return { h, ...x };
@@ -292,7 +297,8 @@ function frame(ms) {
 /* ---------- The clock behind the trick ---------- */
 function beat() {
   const on = open || document.hidden || moving ? null : ids[page];
-  trick.show(on);
+  const left = trick.show(on);
+  if (left) render(pages[ids.indexOf(left)]);   // out of sight now, so it can take the force
   if (on && trick.phase === 'forced') seen.add(on);
   if (trick.tick()) { dots(); pages.forEach(p => (p.c.id === trick.lockedCity ? peek(p) : render(p))); }   // the dot dimming again is the sign that a city is locked
 }

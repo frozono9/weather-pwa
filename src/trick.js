@@ -10,6 +10,9 @@
  * The clock only starts once the phone has moved off the city where the day was
  * entered. Otherwise a slow hand-over would lock the performer's own screen.
  *
+ * The city where the day was entered also keeps its own forecast until the phone has moved off it,
+ * so nothing on screen ever changes at the tap.
+ *
  * Nothing is stored: leaving the app ends the trick. */
 
 export function createTrick({ home = () => 'barcelona', now = Date.now, lockMs = () => 10000 } = {}) {
@@ -31,12 +34,13 @@ export function createTrick({ home = () => 'barcelona', now = Date.now, lockMs =
       return true;
     },
 
-    /** Tell the engine which city is on screen, or null when none is. */
+    /** Tell the engine which city is on screen, or null when none is. Returns the city that was just left and can now take the force. */
     show(city) {
-      if (city === current) return;
+      if (city === current) return null;
       current = city;
       since = city === null || city === home() ? null : now();
-      if (s.phase === 'forced' && city !== null && city !== s.startCity && !s.moved) s.moved = true;
+      if (s.phase === 'forced' && city !== null && city !== s.startCity && !s.moved) { s.moved = true; return s.startCity; }
+      return null;
     },
 
     /** Call regularly. Returns true at the moment a city gets locked. */
@@ -51,7 +55,7 @@ export function createTrick({ home = () => 'barcelona', now = Date.now, lockMs =
 
     /** Ten forecast days for a city, with the force applied where it belongs. */
     days(city, base, todayIndex, forceDay) {
-      const applies = city !== home() && (s.phase === 'forced' || (s.phase === 'locked' && s.city === city));
+      const applies = city !== home() && ((s.phase === 'forced' && (s.moved || city !== s.startCity)) || (s.phase === 'locked' && s.city === city));
       if (!applies) return base;
       const at = (s.day - todayIndex + 7) % 7;
       // When the named day is today, the row says "Today", so the one a week on must match too

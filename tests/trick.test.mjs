@@ -82,3 +82,13 @@ test('home is never forced or locked, and passing through it readies the entry c
   t.show('barcelona'); wait(60000); assert.equal(t.tick(), false);
   t.show('zurich'); wait(10000); assert.equal(t.tick(), true); assert.equal(t.lockedCity, 'zurich');
 });
+
+test('the city where the day was entered shows no change until the phone has moved off it', () => {
+  for (let day = 0; day < 7; day++) {
+    const { t } = rig(), base = CITIES.find(c => c.id === 'paris').days;
+    assert.equal(t.show('paris'), null); t.force(day, 'paris');
+    assert.equal(shown(t, 'paris', 3), base); assert.notEqual(shown(t, 'seoul', 3), CITIES.find(c => c.id === 'seoul').days);
+    assert.equal(t.show(null), null); assert.equal(shown(t, 'paris', 3), base);
+    assert.equal(t.show('barcelona'), 'paris'); assert.notEqual(shown(t, 'paris', 3), base);
+  }
+});
