@@ -11,13 +11,13 @@ import { createMap } from './map.js';
 import { dict, clock, LANGS } from './i18n.js';
 
 const $ = s => document.querySelector(s);
-const ID = 'weather-pwa', VERSION = '1.5.3';
+const ID = 'weather-pwa', VERSION = '1.6.0';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(`${ID}:${k}`)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(`${ID}:${k}`, JSON.stringify(v)); } catch { /* private mode */ } };
 
-const cfg = { lang: 'en', today: null, lo: 19, hi: 26, icon: 'cs', lock: 10, live: true, here: false, ...read('settings', {}) };
+const cfg = { lang: 'en', today: null, lo: 19, hi: 26, icon: 'cs', live: true, here: false, ...read('settings', {}) };
 const saveCfg = () => write('settings', cfg);
-const trick = createTrick({ home: () => ids[0], lockMs: () => cfg.lock * 1000 });
+const trick = createTrick({ home: () => ids[0] });
 const byId = Object.fromEntries([HOME, ...POOL].map(c => [c.id, c]));
 /** The city that should come first: where the phone was last located, or Barcelona. */
 const goal = () => (cfg.here && read('place', null)) || HOME;
@@ -226,12 +226,11 @@ function render(p) {
   p.scroll.scrollTop = keep; if (was === p.view) p.scroll.querySelector('.hours').scrollLeft = hs;
   peek(p);
 }
-/** The small print names this city, or after the lock, on every page, the spectator's city. */
-const peek = p => { p.scroll.querySelector('.peek').textContent = t.data.replace('{city}', named(trick.lockedCity || p.c.id)[0]); };
+/** The small print names this city. On home, and at the end on every page, it names the spectator's city instead. */
+const peek = p => { p.scroll.querySelector('.peek').textContent = t.data.replace('{city}', named(trick.lockedCity || (p === pages[0] && trick.choice) || p.c.id)[0]); };
 const renderAll = () => { pages.forEach((p, i) => { p.c = cities[i]; render(p); }); dots(); };
 
 /** Collapse the header on scroll, and answer every tap. */
-let enteredAt = 0;
 function wireVertical(p) {
   const s = p.scroll, fade = (k, a, b) => { p.h[k].style.opacity = Math.max(0, Math.min(1, 1 - (s.scrollTop - a) / (b - a))); };
   s.addEventListener('scroll', () => {
@@ -245,12 +244,7 @@ function wireVertical(p) {
     if (!x) return;
     if (x.dataset.v) { p.view = x.dataset.v; return render(p); }
     if ('map' in x.dataset) return openMap();
-    if (x.dataset.k) {
-      // On Barcelona a day tap enters the day, and can correct a slip for a few seconds. After that rows open like any other.
-      const entering = trick.phase === 'idle' || Date.now() - enteredAt < 4000;
-      if (p === pages[0] && entering && trick.force(+x.dataset.wd, p.c.id)) { if (Date.now() - enteredAt >= 4000) enteredAt = Date.now(); return renderAll(); }
-      return sheet.open(p.view, p.r, +x.dataset.k, t, cfg.lang);
-    }
+    if (x.dataset.k) return sheet.open(p.view, p.r, +x.dataset.k, t, cfg.lang);
     sheet.open(x.dataset.s, p.r, 0, t, cfg.lang);
   });
 }
@@ -260,12 +254,13 @@ let moving;
 pager.addEventListener('scroll', () => {
   const i = Math.round(position());
   if (i !== page) { page = i; dots(); }
+  if (position() < .02) arm();   // at once, however quickly the phone is handed over
   clearTimeout(moving);
   moving = setTimeout(() => { moving = null; }, 120);
   requestDraw();
 }, { passive: true });
 function goTo(i) { page = i; pager.scrollTo({ left: i * pager.clientWidth, behavior: 'instant' }); dots(); requestDraw(); }
-function dots() { const r = pages[page].r; $('#dots').classList.toggle('blue-sky', r.day > .5 && !['cloudy', 'rain', 'snow', 'fog'].includes(r.c.sky)); document.querySelectorAll('#dots i').forEach((d, i) => { d.classList.toggle('on', i === page); d.classList.toggle('set', trick.phase === 'forced' && i === (trick.day || 7)); }); }
+function dots() { const r = pages[page].r; $('#dots').classList.toggle('blue-sky', r.day > .5 && !['cloudy', 'rain', 'snow', 'fog'].includes(r.c.sky)); document.querySelectorAll('#dots i').forEach((d, i) => { d.classList.toggle('on', i === page); d.classList.toggle('set', ['entering', 'forced'].includes(trick.phase) && !trick.sure && i === (trick.day || 7)); }); }
 
 /* ---------- Full height ----------
  * As an installed app with a see-through status bar, iOS can report a height that is short by the
@@ -297,11 +292,14 @@ function frame(ms) {
 /* ---------- The clock behind the trick ---------- */
 function beat() {
   const on = open || document.hidden || moving ? null : ids[page];
-  const left = trick.show(on);
-  if (left) render(pages[ids.indexOf(left)]);   // out of sight now, so it can take the force
+  trick.show(on);
+  if (on === ids[0]) { arm(); peek(pages[0]); }
   if (on && trick.phase === 'forced') seen.add(on);
-  if (trick.tick()) { dots(); pages.forEach(p => (p.c.id === trick.lockedCity ? peek(p) : render(p))); }   // the dot dimming again is the sign that a city is locked
+  if (trick.sure !== sure) { sure = trick.sure; dots(); }   // the dot dimming again is the sign that their city is known
 }
+let sure = false;
+/** Back on home with a day entered: every other city, all out of sight, takes the force. */
+function arm() { if (trick.ready()) renderAll(); }
 setInterval(beat, 200);
 let minute = new Date().getMinutes();
 setInterval(() => { const m = new Date().getMinutes(); if (m !== minute && !moving) { minute = m; renderAll(); } }, 1000);
@@ -367,18 +365,21 @@ function show(name) {
   for (const s of ['list', 'settings', 'map']) $(`#${s}`).classList.toggle('off', s !== name && !(name === 'settings' && s === 'list'));
   if (name) behind({ list: 'var(--listbg)', settings: 'var(--page)', map: '#789' }[name]); requestDraw(); beat();
 }
-function restart() { trick.reset(); seen.clear(); enteredAt = forcedAt = 0; if (fresh) useLive(fresh); renderAll(); pages.forEach(p => { p.view = 'cond'; p.scroll.scrollTop = 0; render(p); }); goTo(0); }
+/** Settings remembers the last chosen city, in case the app is left before the performer has seen it. */
+const keep = () => { if (trick.choice) write('last', { id: trick.choice, at: Date.now() }); };
+function restart() { keep(); trick.reset(); seen.clear(); if (fresh) useLive(fresh); renderAll(); pages.forEach(p => { p.view = 'cond'; p.scroll.scrollTop = 0; render(p); }); goTo(0); }
 
-let forcedAt = 0;
 $('#b-list').onclick = () => {
-  // On city 1-7 this button silently enters the weekday: Monday is the first dot, Sunday the last
-  if (trick.phase === 'idle' && page > 0) { trick.force(page % 7, ids[page]); forcedAt = Date.now(); renderAll(); return; }
-  if (Date.now() - forcedAt < 1200) return;      // a double tap must not open the list
+  // On city 1-7 this button silently enters the weekday: Monday is the first dot, Sunday the last. Entering again
+  // on another dot corrects it. Once the phone has been back on home, it only opens the list.
+  if (page > 0 && trick.enter(page % 7)) return dots();
+  // Opened from home after someone chose a city, it ends the trick: the other cities go back to their own forecasts
+  if (page === 0) { beat(); if (trick.finish()) { keep(); renderAll(); } }
   openList();
 };
 $('#b-map').onclick = openMap;
 
-/** How a city looks from outside its page. Until one is locked, the list and map keep the real numbers of every
+/** How a city looks from outside its page. Until the end, the list and map keep the real numbers of every
  *  city nobody has opened yet, or seven cards in a row would read the same when the named day is today. */
 const seen = new Set();
 const outside = p => (trick.phase === 'forced' && !seen.has(p.c.id) ? report(p.c, null, true) : p.r);
@@ -473,6 +474,7 @@ const choose = (options, key, after) => menu(options, cfg[key], v => { cfg[key] 
 let expanded = false;
 function drawSettings() {
   const row = (id, icon, label, value = '', cls = '') => `<button data-k="${id}" class="${cls}"><span class="ic">${icon ? ui[icon] : ''}</span><span class="lb">${label}</span><span class="vl">${value}</span><span class="chv">${ui.chev}</span></button>`;
+  const last = read('last', null), when = at => new Date(at).toLocaleString(cfg.lang, { ...(Date.now() - at > 432e5 && { weekday: 'short' }), hour: 'numeric', minute: '2-digit' });
   const tip = suggest(current(cities[0]).days);
   let note = '';
   if (cfg.live && unfit() && navigator.onLine) note = t.choosing;
@@ -485,7 +487,8 @@ function drawSettings() {
   const el = $('#settings'), top = el.querySelector('.scroll')?.scrollTop || 0;
   el.innerHTML = `<div class="scroll"><button class="backlink" data-k="back">${ui.back}${t.back}</button><div class="big-title">${t.settings}</div>
     ${news ? app : ''}<div class="group">${row('lang', 'globe', t.language, t.lang)}${row('today', 'calendar', t.today, cfg.today === null ? t.auto : t.days[cfg.today])}${row('values', 'temp', t.values, expanded ? '' : `${cfg.lo}° / ${cfg.hi}°`)}
-      ${expanded ? row('lo', '', t.min, `${cfg.lo}°`, 'sub') + row('hi', '', t.max, `${cfg.hi}°`, 'sub') : ''}${row('icon', 'cloudr', t.icon, weather(cfg.icon))}${row('lock', 'timer', t.lock, t.seconds(cfg.lock))}</div>
+      ${expanded ? row('lo', '', t.min, `${cfg.lo}°`, 'sub') + row('hi', '', t.max, `${cfg.hi}°`, 'sub') : ''}${row('icon', 'cloudr', t.icon, weather(cfg.icon))}</div>
+    ${last && byId[last.id] ? `<div class="group"><button><span class="ic">${ui.timer}</span><span class="lb">${t.last}</span><span class="vl">${named(last.id)[0]}, ${when(last.at)}</span></button></div>` : ''}
     <div class="group"><button data-k="here"><span class="ic">${ui.loc}</span><span class="lb">${t.here}</span><span class="sw ${cfg.here ? 'on' : ''}"></span></button>${cfg.here ? row('update', 'refresh', t.hereNow, nameOf(goal())) : ''}</div>${spot ? `<div class="note">${spot}</div>` : ''}
     <div class="group"><button data-k="live"><span class="ic">${ui.cloudr}</span><span class="lb">${t.live}</span><span class="sw ${cfg.live ? 'on' : ''}"></span></button>${row('suggest', 'temp', t.suggested, `${tip.lo}° / ${tip.hi}°`)}</div><div class="note">${t.fromHome.replace('{home}', named(ids[0])[0])}${note ? `<br>${note}` : ''}</div>
     ${news ? '' : app}<button class="resetb" data-k="reset">${t.reset}</button></div>`;
@@ -511,11 +514,10 @@ $('#settings').onclick = e => {
   if (k === 'lo') return choose(degrees(-25, cfg.hi - 1), 'lo');
   if (k === 'hi') return choose(degrees(cfg.lo + 1, 48), 'hi');
   if (k === 'icon') return choose(Object.entries(t.icons).map(([i, n]) => [i, n, weather(i)]), 'icon');
-  if (k === 'lock') return choose([5, 8, 10, 15, 20].map(n => [n, t.seconds(n)]), 'lock');
   if (k === 'here') { cfg.here = !cfg.here; spot = ''; saveCfg(); if (cfg.here) return locate(); refresh(true); return drawSettings(); }
   if (k === 'update') return locate();
   if (k === 'app') return appButton();
-  if (k === 'live') { cfg.live = !cfg.live; saveCfg(); if (trick.phase !== 'idle') trick.reset(); seat(); renderAll(); refresh(true); return drawSettings(); }
+  if (k === 'live') { cfg.live = !cfg.live; saveCfg(); if (trick.phase !== 'idle') { trick.reset(); seen.clear(); } seat(); renderAll(); refresh(true); return drawSettings(); }
   if (k === 'suggest') { Object.assign(cfg, suggest(current(cities[0]).days)); saveCfg(); renderAll(); refresh(true); return drawSettings(); }
   if (k === 'reset') { restart(); show(null); }
 };
